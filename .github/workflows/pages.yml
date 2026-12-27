@@ -1,12 +1,22 @@
-# Builds the website (frontend/, React + Vite) and publishes it to GitHub Pages on every push to main that changes it.
-# config.js is written from the repository variable BACKEND_URL (Settings > Secrets and variables > Actions >
-# Variables), the public address of the Render web service. No key is involved.
+# Builds the website (frontend/, React + Vite) and publishes it to GitHub Pages: on every push to main that changes
+# it, and about every 20 minutes for live traffic.
+#
+# Live traffic, one of two ways (nothing else to choose: the workflow sees which one is set up):
+# - GitHub-only (free): add the repository SECRET TOMTOM_API_KEY (Settings > Secrets and variables > Actions >
+#   Secrets). Each scheduled run collects TomTom incidents and speeds for Kulai (backend/kulai_traffic/snapshot.py),
+#   saves the answers as traffic/*.json next to the website and publishes it. The key stays in GitHub's secret store;
+#   it is never written to the website.
+# - Render backend: set the repository VARIABLE BACKEND_URL to the Render web service address. The website then reads
+#   that backend and the scheduled runs collect nothing.
 name: Publish website
 
 on:
   push:
     branches: [main]
-    paths: ["frontend/**", ".github/workflows/pages.yml"]
+    paths: ["frontend/**", "backend/kulai_traffic/**", "backend/data/**", "backend/requirements.txt", ".github/workflows/pages.yml"]
+  schedule:
+    # minutes 7, 27, 47 of every hour (UTC); GitHub may start a scheduled run some minutes later
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -21,6 +31,10 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_TOMTOM_KEY: ${{ secrets.TOMTOM_API_KEY != '' }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -31,16 +45,60 @@ jobs:
       - name: Build the website
         working-directory: frontend
         run: npm ci && npm run build
-      - name: Point the website at the backend
+
+      # ---------------------------------------------------------------- GitHub-only live traffic
+      - name: Python for the traffic collector
+        if: env.HAS_TOMTOM_KEY == 'true' && env.BACKEND_URL == ''
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install the traffic collector
+        if: env.HAS_TOMTOM_KEY == 'true' && env.BACKEND_URL == ''
+        run: pip install -r backend/requirements.txt
+      - name: Restore the collector's state (request budget, last readings, open alerts)
+        if: env.HAS_TOMTOM_KEY == 'true' && env.BACKEND_URL == ''
+        uses: actions/cache/restore@v5
+        with:
+          path: .traffic-state
+          key: traffic-state-${{ github.run_id }}
+          restore-keys: traffic-state-
+      - name: Collect live traffic (TomTom) and save it as files of the website
+        if: env.HAS_TOMTOM_KEY == 'true' && env.BACKEND_URL == ''
+        working-directory: backend
         env:
-          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: sqlite:///${{ github.workspace }}/.traffic-state/kulai.db
+          POLL_INTERVAL_SECONDS: "1200"
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.traffic-state"
+          python -m kulai_traffic.snapshot --out ../frontend/dist/traffic
+      - name: Keep the collector's state for the next run
+        if: always() && env.HAS_TOMTOM_KEY == 'true' && env.BACKEND_URL == ''
+        uses: actions/cache/save@v5
+        with:
+          path: .traffic-state
+          key: traffic-state-${{ github.run_id }}
+
+      # ---------------------------------------------------------------- where the website reads live traffic
+      - name: Point the website at its live traffic data
         run: |
           url="${BACKEND_URL%/}"
           if [ -n "$url" ] && ! printf '%s' "$url" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; then
             echo "::error::BACKEND_URL must look like https://kulai-traffic-api.onrender.com (no path, no quotes)"; exit 1
           fi
-          [ -z "$url" ] && echo "::warning::BACKEND_URL is not set: the pages will open without live traffic."
-          printf '// Written by GitHub Actions from the BACKEND_URL repository variable.\nwindow.KER_CONFIG = { backendUrl: "%s" };\n' "$url" > frontend/dist/config.js
+          if [ -n "$url" ]; then
+            printf '// Written by GitHub Actions: live traffic from the Render backend (BACKEND_URL).\nwindow.KER_CONFIG = { backendUrl: "%s" };\n' "$url" > frontend/dist/config.js
+          elif [ -f frontend/dist/traffic/status.json ]; then
+            printf '// Written by GitHub Actions: live traffic from files a scheduled run saves (GitHub-only mode).\nwindow.KER_CONFIG = { backendUrl: "", trafficData: "traffic/" };\n' > frontend/dist/config.js
+          else
+            echo "::warning::No TOMTOM_API_KEY secret and no BACKEND_URL variable: the website is published without live traffic."
+          fi
           cat frontend/dist/config.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

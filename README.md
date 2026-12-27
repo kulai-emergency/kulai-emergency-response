@@ -4,10 +4,25 @@ Web GIS for simulating road disruptions and assessing emergency-service accessib
 Malaysia, now with a live traffic system that runs in the cloud around the clock, whether or not anyone has the
 website open.
 
-- **Website (GitHub Pages):** the existing dashboard, unchanged, plus a new Leaflet live traffic page.
-- **Background worker (Render):** collects TomTom traffic for Kulai, stores it, analyses it and sends alerts.
-- **API (Render, FastAPI):** the only thing the website talks to. The TomTom key stays on the server.
-- **Database (Supabase PostgreSQL):** every reading, incident, analysis and alert.
+Live traffic runs one of two ways; the Publish website workflow sees which one is set up:
+
+| | GitHub only (free) | Render backend |
+|---|---|---|
+| Set up | repository secret `TOMTOM_API_KEY` | Render worker + API, Supabase; repository variable `BACKEND_URL` |
+| Collects | a scheduled GitHub Actions run about every 20 min (GitHub may start it later) | a worker every 5–20 min, paced to TomTom's limits |
+| Website reads | `traffic/*.json` published next to the website | the API |
+| On-demand requests, traffic tiles, signals between devices | no | yes |
+| Cost | free | about US$7/month per Render service |
+| Guide | [PANDUAN-DEPLOY.md](PANDUAN-DEPLOY.md) (Malay), "GitHub-only mode" in [DEPLOYMENT.md](DEPLOYMENT.md) | [DEPLOYMENT.md](DEPLOYMENT.md) |
+
+Both use the same Python code (`backend/kulai_traffic`): in GitHub-only mode `snapshot.py` runs one worker cycle and
+saves the API's answers as files. Either way the TomTom key stays in a secret store, never in the website.
+
+- **Website (GitHub Pages):** the dashboard (React + Vite source in `frontend/`) plus a Leaflet live traffic page.
+- **Background worker (Render, or the scheduled GitHub Actions run):** collects TomTom traffic for Kulai, stores
+  it, analyses it and sends alerts.
+- **API (Render, FastAPI):** what the website talks to in Render mode. The TomTom key stays on the server.
+- **Database:** Supabase PostgreSQL in Render mode; a SQLite file carried between runs in GitHub-only mode.
 
 > **Status:** built and tested against a local test double of TomTom, Telegram and Anthropic. It has **not yet run
 > with a real TomTom key**. Live traffic counts as working only when the Status tab of the live page (or

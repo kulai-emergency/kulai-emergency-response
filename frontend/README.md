@@ -25,8 +25,9 @@ the road network, simulations, routes and accessibility run in the browser.
 ```
 index.html                 page shell: fonts, config.js, backend-link.js, then src/main.jsx
 public/                    copied as-is into the build
-  config.js                backend address (public, no key); GitHub Actions rewrites it from BACKEND_URL
-  backend-link.js          sends the dashboard's /api/... requests to that backend
+  config.js                where live traffic comes from (public, no key); GitHub Actions rewrites it:
+                           backendUrl (Render backend) or trafficData: "traffic/" (GitHub-only files)
+  backend-link.js          sends the pages' /api/... requests to that backend, or answers them from traffic/*.json
   data/                    road network, facilities, boundary, population, audit (unchanged project data)
   live-traffic.html/.css/.js, vendor/leaflet/   the separate Leaflet live traffic page
 src/

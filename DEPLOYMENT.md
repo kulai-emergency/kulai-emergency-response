@@ -1,5 +1,8 @@
 # Deployment guide: GitHub + Render + Supabase + TomTom
 
+> **Free option first:** live traffic can also run with GitHub alone (no Render, no Supabase, no card): see
+> "GitHub-only mode" at the end of this guide, or the short Malay guide [PANDUAN-DEPLOY.md](PANDUAN-DEPLOY.md).
+
 About 45 minutes. You need a GitHub account, a card for Render (the background worker has no free plan), and an
 email address for Supabase and TomTom. You will enter each key **once**, into Render, never into the website, the
 repository or a chat.
@@ -230,3 +233,23 @@ Publish website workflow.
 | Render build fails on `pip install` | check `PYTHON_VERSION` is `3.13` on both services |
 | CI red after a change | open the failed run in Actions; Render will not deploy until it is green |
 | Supabase "project paused" email | open the project in Supabase; this happens only if the worker stopped writing for a week |
+
+## GitHub-only mode (free, no Render or Supabase)
+
+1. Steps 2 and 3 above: the repository with Pages switched on, and a TomTom key.
+2. GitHub repository > **Settings > Secrets and variables > Actions > Secrets > New repository secret**: name
+   `TOMTOM_API_KEY`, value your key. Leave the variable `BACKEND_URL` unset.
+3. **Actions > Publish website > Run workflow**. The step "Collect live traffic" logs `incidents stored` and
+   `flow stored`; from then on the workflow runs at minutes 7, 27 and 47 of every hour.
+4. Check as in step 9: the live page's Status says **VERIFIED**, the dashboard says **Live traffic on**.
+
+How it works: each run restores a small SQLite file (request budget, last readings, open alerts) from the Actions
+cache, runs one worker cycle (`python -m kulai_traffic.snapshot`), saves the API's answers as `traffic/*.json` in the
+built website and publishes it. Runs are paced to TomTom's free monthly limits like the worker. Data counts as current
+for 30 minutes because GitHub may start a scheduled run late; older data is marked stale and not used for ETAs.
+Not available in this mode: on-demand TomTom requests (clicked-point routes on the live page, live speed of a clicked
+road, TomTom route comparison), traffic tiles, and emergency signals between devices. Optional secrets:
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS`, `ANTHROPIC_API_KEY`. GitHub pauses scheduled workflows in a public
+repository after 60 days without activity (it emails you); re-enable it in the Actions tab. The scheduled **Check
+live backend** workflow opens an issue "Live traffic check failing" when the published data stops updating.
+

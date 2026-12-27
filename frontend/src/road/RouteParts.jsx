@@ -400,13 +400,15 @@ export function TomtomRouteCard() {
   let t = useResults((d) => d?.route ?? null);
   let e = useStore((d) => d.route.destPoint);
   let a = useStore((d) => d.traffic.hasKey && d.traffic.status === "ok");
+  // GitHub-only mode publishes files on a schedule: there is no backend to ask TomTom for a route on demand
+  let onDemand = useStore((d) => d.traffic.serverInfo?.onDemand !== false);
   let r = useStore((d) => d.trafficRoute);
   let i = useStore((d) =>
     d.scenario.disruptions.some((h) => !h.reopened && h.status === "closed" && h.source !== "Live (TomTom)"),
   );
   let n = useNow();
   let o = t?.origin ? [t.origin.lon, t.origin.lat] : null;
-  if (!o || !e) {
+  if (!o || !e || !onDemand) {
     return null;
   }
   let l = routeKey(o, e);

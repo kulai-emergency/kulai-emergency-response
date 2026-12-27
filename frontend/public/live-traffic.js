@@ -4,6 +4,8 @@
   "use strict";
   var CFG = window.KER_CONFIG || {};
   var BASE = String(CFG.backendUrl || "").replace(/\/+$/, "");
+  // GitHub-only mode: backend-link.js answers /api/... from the static files a scheduled GitHub Actions run saves
+  var STATIC = !BASE && !!window.KER_STATIC_TRAFFIC;
   var TZ = "Asia/Kuala_Lumpur";
   var LEVEL_LABEL = { free: "Free flow", moderate: "Moderate", heavy: "Heavy", severe: "Severe", closed: "Closed", unknown: "Low confidence", outdated: "Outdated" };
   var LEVEL_COLOR = { free: "#16A34A", moderate: "#EAB308", heavy: "#F97316", severe: "#DC2626", closed: "#111827", unknown: "#94A3B8", outdated: "#94A3B8" };
@@ -44,7 +46,7 @@
   function mins(v) { return v === null || v === undefined ? "–" : (Math.round(v * 10) / 10) + " min"; }
 
   async function get(path) {
-    var res = await fetch(BASE + path, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+    var res = await fetch((STATIC ? "" : BASE) + path, { cache: "no-store", signal: AbortSignal.timeout(20000) });
     var body = null;
     try { body = await res.json(); } catch (e) { body = null; }
     return { ok: res.ok, status: res.status, body: body };
@@ -186,7 +188,7 @@
 
   // ------------------------------------------------------------------------------------------------ freshness
   function freshness() {
-    if (!BASE) return { cls: "unavailable", text: "Live traffic is not connected: no backend address is set in config.js." };
+    if (!BASE && !STATIC) return { cls: "unavailable", text: "Live traffic is not connected: no backend address is set in config.js." };
     if (st.reachable === false) return { cls: "unavailable", text: "Traffic server not reachable. Retrying…" };
     var c = st.status && st.status.collector;
     if (!c) return { cls: "wait", text: "Connecting to the traffic server…" };
@@ -200,7 +202,9 @@
     var incAge = ageMin(lastInc), spdAge = ageMin(lastSpd);
     var incStale = incAge === null || incAge > limit, spdStale = spdAge === null || spdAge > limit;
     if (incStale && spdStale) return { cls: "stale", text: "Outdated: last successful update " + fmtTime(last) + " (" + ago(last) + ")" };
-    if (!c.alive) return { cls: "delayed", text: "Delayed: the collector is not responding. Data from " + fmtTime(last) };
+    var beat = ageMin(c.heartbeatAt);
+    var stopped = !c.alive || (beat !== null && beat > Math.max(15, 2 * interval));
+    if (stopped) return { cls: "delayed", text: "Delayed: the collector is not responding. Data from " + fmtTime(last) };
     if (incStale || spdStale) return { cls: "delayed", text: "Partly outdated: " + (incStale ? "incidents" : "speeds") + " not updated since " + fmtTime(incStale ? lastInc : lastSpd) };
     return { cls: "live", text: "Live · updated " + fmtTime(last) + " (" + ago(last) + ")" };
   }
@@ -214,7 +218,7 @@
     var v = c && c.realDataCheck;
     var b = $("banner");
     var msg = "", bad = false;
-    if (BASE && st.status && (!v || !v.verified)) {
+    if ((BASE || STATIC) && st.status && (!v || !v.verified)) {
       msg = v && v.incidents && v.incidents.realTomTom === false
         ? "Not live traffic: the server's answers come from a test server, not api.tomtom.com."
         : "Live traffic not verified yet: the server has not received a successful real TomTom answer for both incidents and speeds.";
@@ -401,7 +405,8 @@
     box.appendChild(card);
     var dl = el("dl", "kv");
     function row(k, val) { dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, val)); }
-    row("Collector", c.alive ? "running (heartbeat " + (c.heartbeatAgeSeconds !== null ? c.heartbeatAgeSeconds + " s ago" : "–") + ")" : c.heartbeatAt ? "not responding since " + fmtDateTime(c.heartbeatAt) : "never started");
+    if (STATIC) row("Collector", "GitHub Actions schedule, about every 20 minutes (GitHub may start a run later). Last run " + (c.heartbeatAt ? fmtDateTime(c.heartbeatAt) + " (" + ago(c.heartbeatAt) + ")" : "–"));
+    else row("Collector", c.alive ? "running (heartbeat " + (c.heartbeatAgeSeconds !== null ? c.heartbeatAgeSeconds + " s ago" : "–") + ")" : c.heartbeatAt ? "not responding since " + fmtDateTime(c.heartbeatAt) : "never started");
     if (c.configError && c.configError.length) row("Configuration", c.configError.join(" "));
     row("Incidents every", c.incidentsIntervalSeconds ? Math.round(c.incidentsIntervalSeconds / 60) + " min" + (c.paced ? " (paced to the monthly limit)" : "") : "–");
     row("Speeds every", c.flowIntervalSeconds ? Math.round(c.flowIntervalSeconds / 60) + " min at " + c.monitoringPoints + " points" : "–");
@@ -412,7 +417,7 @@
     row("TomTom this month", "incidents " + u.incidents + "/" + (u.limits || {}).incidents + ", speeds " + u.flow + "/" + (u.limits || {}).flow + ", routes " + u.routing + "/" + (u.limits || {}).routing + ", tiles " + u.tiles + "/" + (u.limits || {}).tiles);
     row("Telegram alerts", c.telegram ? "on" : "off");
     row("AI reports", c.aiReports ? "on" : "off");
-    row("Backend", BASE + " · version " + (s.version || "–") + (s.commit ? " · " + s.commit : ""));
+    row(STATIC ? "Data files" : "Backend", (STATIC ? window.KER_STATIC_TRAFFIC + " on this site (written by GitHub Actions)" : BASE) + " · version " + (s.version || "–") + (s.commit ? " · " + s.commit : ""));
     row("Page refresh", "every " + st.refreshS + " s");
     var k2 = el("div", "card"); k2.appendChild(el("h3", null, "Server")); k2.appendChild(dl); box.appendChild(k2);
     var a = el("div", "card"); a.appendChild(el("h3", null, "Sources"));
@@ -427,7 +432,7 @@
   // ------------------------------------------------------------------------------------------------ data loop
   async function refresh() {
     clearTimeout(st.timer);
-    if (!BASE) { st.reachable = false; renderAll(); return; }
+    if (!BASE && !STATIC) { st.reachable = false; renderAll(); return; }
     try {
       var s = await get("/api/traffic/status");
       st.reachable = true;
@@ -475,6 +480,12 @@
   });
   $("refresh").addEventListener("click", function () { st.dataKey = ""; refresh(); });
   async function checkPoint(lat, lon) {
+    if (STATIC) {
+      st.clickRoute = { ok: false, message: "Routes to a clicked point need a running backend. This site shows live traffic collected on a schedule by GitHub Actions: choose a key place above for its routes.", destination: { lat: lat, lon: lon } };
+      switchTab("routes");
+      renderRoutes();
+      return;
+    }
     if (!BASE) return;
     try {
       var r = await get("/api/emergency-routes?lat=" + lat.toFixed(6) + "&lon=" + lon.toFixed(6) + "&category=" + st.cat);

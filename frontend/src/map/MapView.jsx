@@ -707,7 +707,8 @@ function BasemapSwitch() {
 }
 
 function RoadSampleCard({ edge, lon, lat }) {
-  let r = useStore((l) => l.traffic.hasKey && l.traffic.status === "ok");
+  // live speed of a clicked road is an on-demand request: not offered when traffic comes from scheduled files
+  let r = useStore((l) => l.traffic.hasKey && l.traffic.status === "ok" && l.traffic.serverInfo?.onDemand !== false);
   let i = useStore((l) => l.roadSample);
   useEffect(() => {
     if (r) {

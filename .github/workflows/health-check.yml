@@ -1,5 +1,6 @@
-# Checks the live backend from outside every 30 minutes (and on demand): service up, worker alive, traffic data
-# fresh, real TomTom data verified. Uses only the public API: no key needed.
+# Checks live traffic from outside every 30 minutes (and on demand). With the Render backend (BACKEND_URL): service up,
+# worker alive, traffic data fresh, real TomTom data verified. In GitHub-only mode (no BACKEND_URL): the published
+# traffic/status.json is recent and verified. Uses only public addresses: no key needed.
 #
 # When the check finds a problem it opens (or comments on) an issue titled "Live backend check failing", which GitHub
 # emails to you; when the backend is fine again it closes that issue. The job itself always succeeds on purpose: a
@@ -16,6 +17,7 @@ on:
 permissions:
   contents: read
   issues: write
+  pages: read
 
 jobs:
   check:
@@ -45,4 +47,42 @@ jobs:
             if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
           elif [ -n "$num" ]; then
             gh issue close "$num" --comment "The backend check passes again ($RUN_URL)."
+          fi
+
+  check-github-only:
+    if: ${{ vars.BACKEND_URL == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      HAS_TOMTOM_KEY: ${{ secrets.TOMTOM_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Check
+        id: check
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if [ "$HAS_TOMTOM_KEY" != "true" ]; then echo "Live traffic is not set up yet (no TOMTOM_API_KEY secret): nothing to check." | tee check.txt; exit 0; fi
+          site=$(gh api "repos/${{ github.repository }}/pages" --jq .html_url 2>/dev/null || true)
+          if [ -z "$site" ]; then echo "FAIL: GitHub Pages is not switched on (Settings > Pages > Source: GitHub Actions)" | tee check.txt; exit 1; fi
+          python backend/scripts/check_static.py "$site" 2>&1 | tee check.txt
+      - name: Report as an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Live traffic check failing"
+          num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$OUTCOME" = "failure" ]; then
+            body=$(printf 'The scheduled check of the live traffic files found a problem.\n\n```\n%s\n```\n\nRun: %s' "$(tail -n 40 check.txt)" "$RUN_URL")
+            if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+          elif [ -n "$num" ]; then
+            gh issue close "$num" --comment "The live traffic check passes again ($RUN_URL)."
           fi

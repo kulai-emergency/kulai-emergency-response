@@ -11,9 +11,15 @@ function collectorInfo(collector) {
     }
     return null;
   };
+  // a heartbeat that is much older than the collection interval means the collector stopped (for the static files
+  // of GitHub-only mode the saved "alive" flag is never updated, so it is judged here, in the browser)
+  let beat = Date.parse(e.heartbeatAt ?? "");
+  let every = Math.max(a(e.incidentsIntervalSeconds) ?? 0, a(e.flowIntervalSeconds) ?? 0, 300);
+  let beatOld = Number.isFinite(beat) && Date.now() - beat > Math.max(900, 2 * every) * 1000;
   return {
     mode: "cloud",
-    alive: e.alive === true,
+    alive: e.alive === true && !beatOld,
+    staticFiles: e.schedule ? String(e.schedule) : null,
     incidentsIntervalSeconds: a(e.incidentsIntervalSeconds),
     flowIntervalSeconds: a(e.flowIntervalSeconds),
     dashboardRefreshSeconds: Math.min(300, Math.max(30, a(e.dashboardRefreshSeconds) ?? 60)),
@@ -41,6 +47,9 @@ export async function detectServer() {
     }
     return {
       configured: !!e.configured,
+      staticFiles: e.static === true,
+      tiles: e.tiles !== false,
+      onDemand: e.onDemand !== false,
       bbox: Array.isArray(e.bbox) ? e.bbox.map(Number) : [103.3, 1.5, 103.85, 1.95],
       boundaryNote: String(e.boundaryNote ?? "Approximate bounding box, not district boundary"),
       pollingIntervalSeconds: Number(e.pollingIntervalSeconds) || 300,

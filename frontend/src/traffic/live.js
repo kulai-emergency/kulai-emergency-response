@@ -192,7 +192,7 @@ export async function startTraffic() {
   }
   if (serverInfo?.configured) {
     serverMode = true;
-    useServerTiles(true, serverInfo.bbox);
+    useServerTiles(serverInfo.tiles !== false, serverInfo.bbox);
     setTraffic({
       server: true,
       hasKey: true,
@@ -202,7 +202,9 @@ export async function startTraffic() {
       collector = serverInfo.collector;
       setTraffic({
         autoSpeeds: true,
-        message: "Live traffic collected by the server in the background",
+        message: serverInfo.staticFiles
+          ? "Live traffic collected on a schedule by GitHub Actions (about every 20 minutes)"
+          : "Live traffic collected by the server in the background",
       });
     }
     refreshIncidents(true);
@@ -454,7 +456,7 @@ export async function refreshIncidents(t = false) {
       setState({
         feed: {
           status: "connected",
-          message: `TomTom Traffic${serverMode ? " (via the dashboard server)" : ""}: ${incidents.length} incident(s) reported, ${c.length} road closure(s)`,
+          message: `TomTom Traffic${serverMode ? (getState().traffic.serverInfo?.staticFiles ? " (collected by GitHub Actions)" : " (via the dashboard server)") : ""}: ${incidents.length} incident(s) reported, ${c.length} road closure(s)`,
           lastChecked: o,
         },
       });
