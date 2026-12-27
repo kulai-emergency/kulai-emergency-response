@@ -12,14 +12,14 @@ from fake_providers import TEST_TOMTOM_KEY
 BACKEND = Path(__file__).resolve().parents[1]
 
 
-def run_snapshot(tmp_path, fake, out, extra=None):
+def run_snapshot(tmp_path, fake, out, extra=None, args=()):
     env = dict(os.environ)
     for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_IDS", "ANTHROPIC_API_KEY", "TEST_DATABASE_URL"):
         env.pop(k, None)
     env.update({"TOMTOM_API_KEY": TEST_TOMTOM_KEY, "TOMTOM_BASE_URL": fake.base, "DATABASE_URL": f"sqlite:///{tmp_path / 'state.db'}",
                 "POLL_INTERVAL_SECONDS": "1200", "LOG_LEVEL": "WARNING", "PYTHONPATH": str(BACKEND)})
     env.update(extra or {})
-    r = subprocess.run([sys.executable, "-m", "kulai_traffic.snapshot", "--out", str(out)], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=180)
+    r = subprocess.run([sys.executable, "-m", "kulai_traffic.snapshot", "--out", str(out), *args], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=180)
     assert r.returncode == 0, r.stdout + r.stderr
     return json.loads(r.stdout[r.stdout.index("{\n"):])
 
@@ -64,3 +64,15 @@ def test_without_key_publishes_not_configured(tmp_path, fake):
     assert not fake.calls()
     inc = json.loads((out / "incidents.json").read_text())
     assert "error" in inc  # the website shows "no data", never invented traffic
+
+
+def test_run_by_hand_collects_at_once(tmp_path, fake):
+    fake.reset()
+    out = tmp_path / "traffic"
+    run_snapshot(tmp_path, fake, out)
+    calls = len(fake.calls())
+    again = run_snapshot(tmp_path, fake, out, args=["--now"])  # e.g. right after the key was fixed
+    assert again["collected"]["incidents"] is not None and again["collected"]["flow"]["requested"] == 8
+    assert len(fake.calls()) > calls
+    st = json.loads((out / "status.json").read_text())
+    assert st["usage"]["incidents"] == 2  # still counted against the month's limit

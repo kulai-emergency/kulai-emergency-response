@@ -74,10 +74,12 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DATABASE_URL: sqlite:///${{ github.workspace }}/.traffic-state/kulai.db
           POLL_INTERVAL_SECONDS: "1200"
-          COMMIT_SHA: ${{ github.sha }}
+          RUN_BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/.traffic-state"
-          python -m kulai_traffic.snapshot --out ../frontend/dist/traffic
+          # a run started by hand (Actions > Run workflow) collects at once, e.g. right after the key was changed
+          if [ "$RUN_BY_HAND" = "true" ]; then now="--now"; else now=""; fi
+          python -m kulai_traffic.snapshot --out ../frontend/dist/traffic $now
       - name: Keep the collector's state for the next run
         if: always() && env.HAS_TOMTOM_KEY == 'true' && env.BACKEND_URL == ''
         uses: actions/cache/save@v5

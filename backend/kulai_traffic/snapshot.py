@@ -43,8 +43,11 @@ DEFAULT_REPORTED_INTERVAL_S = 1800
 EARLY_TOLERANCE_S = 240
 
 
-def collect(s, store: Store) -> dict:
-    """One worker cycle, at most as often as the month's TomTom limits allow (the paced interval)."""
+def collect(s, store: Store, now: bool = False) -> dict:
+    """One worker cycle, at most as often as the month's TomTom limits allow (the paced interval).
+
+    now=True (a run started by hand, e.g. after fixing the key) collects at once instead of waiting for the paced time;
+    the month's request limits still apply to every request."""
     from .worker import Worker  # imported here so --no-collect needs no TomTom client
 
     net = load_network(s.data_dir)
@@ -52,8 +55,8 @@ def collect(s, store: Store) -> dict:
     w = Worker(s, store, net, boundary)
     w.ensure_points()
     w.resume_schedule()
-    w.next_incidents = max(0.0, w.next_incidents - EARLY_TOLERANCE_S)
-    w.next_flow = max(0.0, w.next_flow - EARLY_TOLERANCE_S)
+    w.next_incidents = 0.0 if now else max(0.0, w.next_incidents - EARLY_TOLERANCE_S)
+    w.next_flow = 0.0 if now else max(0.0, w.next_flow - EARLY_TOLERANCE_S)
     ran = w.tick()
     return {"incidents": ran["incidents"], "flow": ran["flow"], "analysed": bool(ran["analysis"]),
             "intervals": {k: (w.iv.get(k) or {}).get("intervalS") for k in ("incidents", "flow")}}
@@ -111,6 +114,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="GitHub-only live traffic: one collection run, saved as static files")
     ap.add_argument("--out", required=True, help="folder for the JSON files (inside the built website)")
     ap.add_argument("--no-collect", action="store_true", help="only export what is stored (no TomTom request)")
+    ap.add_argument("--now", action="store_true", help="collect at once (a run started by hand), within the monthly limits")
     args = ap.parse_args(argv)
     s = load_settings()
     logs.setup_logging("snapshot", s)
@@ -127,7 +131,7 @@ def main(argv=None) -> int:
         if n:
             logs.warn("runs interrupted by an earlier stop were marked failed", count=n)
         try:
-            result["collected"] = collect(s, store)
+            result["collected"] = collect(s, store, now=args.now)
         except Exception as e:  # noqa: BLE001  (a failed run still publishes the last data, marked by its age)
             logs.error("collection failed", error=s.redact(repr(e))[:500])
     elif not s.tomtom_key:
