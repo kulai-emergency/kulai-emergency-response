@@ -301,6 +301,32 @@ def place_routes(net: Network, cond: Conditions, s, flow_by_edge: dict) -> list[
     return out
 
 
+def stale_limits(s, effective: dict | None = None) -> tuple[float, float]:
+    """Minutes after which incidents / a speed reading no longer count as current: 3 collection intervals (at least
+    15 min), or 2 paced intervals + 2 min when the worker is paced to the monthly limits."""
+    effective = effective or {}
+    base = max(15.0, 3 * s.interval_s / 60)
+    return (max(base, 2 * (effective.get("incidentsS") or 0) / 60 + 2), max(base, 2 * (effective.get("flowS") or 0) / 60 + 2))
+
+
+def current_inputs(s, incidents_snapshot: dict | None, flow_rows: list[dict], effective: dict | None, now: datetime) -> dict:
+    """The stored data that is still current at `now`. Every speed reading is judged by its own age, so one failing
+    monitoring point never keeps an old reading in use; incidents are judged by the age of the last TomTom answer."""
+    inc_limit, flow_limit = stale_limits(s, effective)
+    inc_at = (incidents_snapshot or {}).get("retrieved_at")
+    a_inc = age_min(inc_at, now)
+    inc_stale = a_inc is None or a_inc > inc_limit
+    flow = flow_obs_from_rows(flow_rows)
+    fresh = [o for o in flow if (age_min(o["retrievedAt"], now) if o["retrievedAt"] else None) is not None and age_min(o["retrievedAt"], now) <= flow_limit]
+    flow_at = max((o["retrievedAt"] for o in flow), default=None)
+    features = [] if inc_stale else (((incidents_snapshot or {}).get("data") or {}).get("features") or [])
+    return {
+        "incAt": inc_at, "flowAt": flow_at, "ageInc": a_inc, "ageFlow": age_min(flow_at, now),
+        "incStale": inc_stale, "flowStale": not fresh, "features": features, "flow": fresh, "allFlow": flow,
+        "outdatedPoints": len(flow) - len(fresh), "limits": {"incidentsMin": round(inc_limit, 1), "flowMin": round(flow_limit, 1)},
+    }
+
+
 def flow_obs_from_rows(rows: list[dict]) -> list[dict]:
     out = []
     for r in rows:
@@ -319,24 +345,16 @@ def flow_obs_from_rows(rows: list[dict]) -> list[dict]:
 def analyse(net: Network, boundary: Boundary, s, incidents_snapshot: dict | None, flow_rows: list[dict], prev: dict | None = None,
             effective: dict | None = None, now: datetime | None = None) -> tuple[dict, Conditions]:
     now = now or datetime.now(timezone.utc)
-    effective = effective or {}
-    inc_at = (incidents_snapshot or {}).get("retrieved_at")
-    fc = (incidents_snapshot or {}).get("data") or {}
-    flow = flow_obs_from_rows(flow_rows)
-    flow_at = max((o["retrievedAt"] for o in flow), default=None)
-    incidents = []
-    for i, f in enumerate(fc.get("features") or []):
+    # stale data never counts as current (see current_inputs): old incidents and old speed readings are left out
+    cur = current_inputs(s, incidents_snapshot, flow_rows, effective, now)
+    inc_at, flow_at, a_inc, a_flow = cur["incAt"], cur["flowAt"], cur["ageInc"], cur["ageFlow"]
+    inc_stale, flow_stale = cur["incStale"], cur["flowStale"]
+    use_inc = []
+    for i, f in enumerate(cur["features"]):
         p = parse_incident(f, i)
         p["inside"] = any(boundary.inside(c[0], c[1]) for c in incident_points(p["geometry"]) if c and len(c) >= 2)
-        incidents.append(p)
-
-    # stale data never counts as current: older than 3 collection intervals (at least 15 min) is left out
-    stale_after = max(15.0, 3 * s.interval_s / 60)
-    a_inc, a_flow = age_min(inc_at, now), age_min(flow_at, now)
-    inc_stale = a_inc is None or a_inc > max(stale_after, 2 * (effective.get("incidentsS") or 0) / 60 + 2)
-    flow_stale = a_flow is None or a_flow > max(stale_after, 2 * (effective.get("flowS") or 0) / 60 + 2)
-    use_inc = [] if inc_stale else incidents
-    use_flow = [] if flow_stale else flow
+        use_inc.append(p)
+    use_flow = cur["flow"]
 
     cond = build_conditions(net, use_flow, use_inc, s.apply_jam_delays)
     imp = net.importance
@@ -407,6 +425,7 @@ def analyse(net: Network, boundary: Boundary, s, incidents_snapshot: dict | None
         "dataAt": {"incidents": inc_at, "flow": flow_at},
         "ageMin": {"incidents": a_inc, "flow": a_flow},
         "stale": {"incidents": inc_stale, "flow": flow_stale},
+        "staleAfterMin": cur["limits"],
         "severity": severity,
         "incidents": {
             "total": len(use_inc), "insideBoundary": len(inside), "closures": sum(1 for i in inside if i["category"] == 8),
@@ -416,7 +435,7 @@ def analyse(net: Network, boundary: Boundary, s, incidents_snapshot: dict | None
         "flow": {
             "points": len(pts), "reliablePoints": len(reliable), "meanRatio": r2(mean_ratio), "liveRoadKm": r2(cond.live_km),
             "severe": len(severe_pts), "heavy": len(heavy_pts), "closed": sum(1 for p in pts if p["class"] == "closed"),
-            "moderate": sum(1 for p in pts if p["reliable"] and p["class"] == "moderate"), "list": pts,
+            "moderate": sum(1 for p in pts if p["reliable"] and p["class"] == "moderate"), "outdatedPoints": cur["outdatedPoints"], "list": pts,
         },
         "access": {"minutes": s.access_minutes, "categories": access},
         "corridors": corridors,

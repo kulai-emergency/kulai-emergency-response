@@ -32,13 +32,14 @@ class Telegram:
             return {"ok": False, "skipped": True, "errors": []}
         errors = []
         sent = 0
-        for chat in self.chat_ids:
+        for n, chat in enumerate(self.chat_ids, start=1):
+            label = f"chat {n} of {len(self.chat_ids)}"  # chat ids are not repeated in errors (they end up in /api/alerts)
             for attempt in range(3):
                 try:
                     r = self.client.post(f"{self.base}/bot{self.token}/sendMessage",
                                          json={"chat_id": chat, "text": html_text[:4000], "parse_mode": "HTML", "disable_web_page_preview": True})
                 except httpx.HTTPError as e:
-                    err = f"{chat}: {type(e).__name__}"
+                    err = f"{label}: {type(e).__name__}"
                 else:
                     if r.status_code == 200:
                         sent += 1
@@ -49,10 +50,10 @@ class Telegram:
                             wait = float(r.json().get("parameters", {}).get("retry_after", 2))
                         except Exception:  # noqa: BLE001
                             wait = 2.0
-                        err = f"{chat}: HTTP {r.status_code}"
+                        err = f"{label}: HTTP {r.status_code}"
                         self.sleep(min(wait, 30))
                         continue
-                    err = f"{chat}: HTTP {r.status_code} {self.redact(r.text[:120])}"
+                    err = f"{label}: HTTP {r.status_code} {self.redact(r.text[:120]).replace(str(chat), '***')}"
                     break
                 self.sleep(2)
             if err:

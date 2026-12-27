@@ -2,7 +2,6 @@
 import json
 from datetime import datetime, timezone
 
-import pytest
 from sqlalchemy import text
 
 from fake_providers import TEST_TELEGRAM_TOKEN, TEST_TOMTOM_KEY
@@ -174,3 +173,114 @@ def test_ai_report_uses_facts_and_cap(env, net, boundary, fake):
     w.tick(force=True)
     assert len(fake.state.anthropic) == 1  # daily cap of 1
     store.close()
+
+
+# ------------------------------------------------------------------------------------------------ review findings
+def _age(store, minutes, incidents=True, flow_point=None, all_flow=False):
+    """Make stored data look `minutes` old (as if collections had stopped)."""
+    from datetime import timedelta
+    from sqlalchemy import update
+    from kulai_traffic.db import flow_t, now_iso, runs_t, snap_t
+    old = now_iso(datetime.now(timezone.utc) - timedelta(minutes=minutes))
+    with store.engine.begin() as c:
+        if incidents:
+            c.execute(update(snap_t).where(snap_t.c.kind == "incidents").values(retrieved_at=old))
+        if flow_point:
+            c.execute(update(flow_t).where(flow_t.c.point_id == flow_point).values(retrieved_at=old))
+        if all_flow:
+            c.execute(update(flow_t).values(retrieved_at=old))
+            c.execute(update(runs_t).values(finished_at=old, started_at=old))
+
+
+def test_alerts_not_cleared_when_incident_data_is_missing(settings, store, net, boundary, fake):
+    fake.scenario("congested")
+    w = make_worker(settings, store, net, boundary)
+    w.tick(force=True)
+    assert "closure:TEST-closure-1" in {a["key"] for a in store.open_alerts()}
+    sent = len(fake.state.telegram)
+    _age(store, 120)  # incident collection stopped two hours ago; speeds still arrive
+    w.analyse_now()
+    w.analyse_now()
+    w.analyse_now()
+    keys = {a["key"] for a in store.open_alerts()}
+    assert {"closure:TEST-closure-1", "jam:TEST-jam-1", "accident:TEST-accident-1"} <= keys
+    assert not any("Cleared" in m["text"] for m in fake.state.telegram[sent:])
+    assert store.latest_analysis()["stale"]["incidents"] is True
+
+
+def test_outdated_reading_is_left_out(settings, store, net, boundary, fake):
+    w = make_worker(settings, store, net, boundary)
+    w.tick(force=True)
+    pid = store.active_points()[0]["id"]
+    _age(store, 300, incidents=False, flow_point=pid)
+    w.analyse_now()
+    snap = store.latest_analysis()
+    assert snap["flow"]["points"] == 7 and snap["flow"]["outdatedPoints"] == 1
+    assert pid not in {p["pointId"] for p in snap["flow"]["list"]}
+    assert snap["stale"]["flow"] is False
+
+
+def test_storage_failure_does_not_repeat_requests(settings, store, net, boundary, fake, monkeypatch):
+    w = make_worker(settings, store, net, boundary)
+
+    def boom(*a, **k):
+        raise RuntimeError("disk full (test)")
+
+    monkeypatch.setattr(store, "save_incidents", boom)
+    for _ in range(4):
+        w.tick()
+    assert len(fake.calls("incidents")) == 1
+    assert store.last_run("incidents")["status"] == "failed" and "storing failed" in store.last_run("incidents")["error"]
+
+
+def test_retries_count_against_the_budget(settings, store, net, boundary, fake):
+    fake.scenario("flaky")  # the first request of each kind answers HTTP 503, then it works
+    w = make_worker(settings, store, net, boundary)
+    w.tick(force=True)
+    assert len(fake.calls("incidents")) == 2 and store.used("incidents") == 2
+    assert store.used("flow") == len(fake.calls("flow")) == 9
+
+
+def test_retry_stops_at_the_monthly_limit(env, net, boundary, fake):
+    from kulai_traffic.db import Store
+    s = load_settings({**env, "TOMTOM_MONTHLY_LIMIT_INCIDENTS": "1"})
+    store = Store(s.database_url)
+    store.init_schema()
+    fake.scenario("down")
+    w = make_worker(s, store, net, boundary)
+    w.tick(force=True)
+    assert len(fake.calls("incidents")) == 1 and store.used("incidents") == 1
+    store.close()
+
+
+def test_database_password_with_special_characters():
+    s = load_settings({"DATABASE_URL": "postgresql://postgres.abcd:pa55word@xyz/q@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres", "TOMTOM_API_KEY": "k" * 32})
+    assert any("percent-encoded" in p for p in s.problems("worker"))
+    msg = s.redact("could not translate host name \"xyz/q@aws-0-ap-southeast-1\" for postgresql://postgres.abcd:pa55word@xyz/q@aws-0 pa55word")
+    assert "pa55word" not in msg and "postgres.abcd:" not in msg
+    ok = load_settings({"DATABASE_URL": "postgresql://postgres.abcd:Pa55%40word@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"})
+    assert ok.problems("api") == []
+    assert "Pa55%40word" not in ok.redact("postgresql://postgres.abcd:Pa55%40word@aws-0") and "Pa55@word" not in ok.redact("Pa55@word")
+    assert load_settings({"TELEGRAM_BOT_TOKEN": "none", "ANTHROPIC_API_KEY": "-"}).telegram_token == ""
+
+
+def test_telegram_errors_do_not_show_chat_ids(env, net, boundary, fake):
+    from kulai_traffic.db import Store
+    s = load_settings({**env, "TELEGRAM_BOT_TOKEN": "999:WRONG-token-for-test", "TELEGRAM_CHAT_IDS": "-100123456789"})
+    store = Store(s.database_url)
+    store.init_schema()
+    fake.scenario("congested")
+    w = make_worker(s, store, net, boundary)
+    w.tick(force=True)
+    statuses = [a["notify_status"] or "" for a in store.open_alerts()]
+    assert statuses and all("-100123456789" not in x for x in statuses) and any("chat 1 of 1" in x for x in statuses)
+    store.close()
+
+
+def test_heartbeat_during_slow_collection(settings, store, net, boundary, fake, monkeypatch):
+    w = make_worker(settings, store, net, boundary)
+    beats = []
+    orig = w.heartbeat
+    monkeypatch.setattr(w, "heartbeat", lambda **k: (beats.append(1), orig(**k)))
+    w.tick(force=True)
+    assert len(beats) >= 8 + 2  # one before each speed request, plus around the steps

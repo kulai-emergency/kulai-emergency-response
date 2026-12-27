@@ -1,5 +1,10 @@
 # Checks the live backend from outside every 30 minutes (and on demand): service up, worker alive, traffic data
-# fresh, real TomTom data verified. A failed run makes GitHub email you. Uses only the public API: no key needed.
+# fresh, real TomTom data verified. Uses only the public API: no key needed.
+#
+# When the check finds a problem it opens (or comments on) an issue titled "Live backend check failing", which GitHub
+# emails to you; when the backend is fine again it closes that issue. The job itself always succeeds on purpose: a
+# failed check on the latest commit would stop Render deploying it (render.yaml: autoDeployTrigger: checksPass),
+# which could block the very commit that fixes the problem.
 # Note: GitHub pauses scheduled workflows in a repository with no activity for 60 days; re-enable it in Actions.
 name: Check live backend
 
@@ -10,16 +15,34 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   check:
     if: ${{ vars.BACKEND_URL != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Check
-        run: python backend/scripts/check_backend.py "${{ vars.BACKEND_URL }}"
+        id: check
+        continue-on-error: true
+        shell: bash
+        run: set -o pipefail; python backend/scripts/check_backend.py "${{ vars.BACKEND_URL }}" 2>&1 | tee check.txt
+      - name: Report as an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Live backend check failing"
+          num=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$OUTCOME" = "failure" ]; then
+            body=$(printf 'The scheduled check of %s found a problem.\n\n```\n%s\n```\n\nRun: %s' "${{ vars.BACKEND_URL }}" "$(tail -n 40 check.txt)" "$RUN_URL")
+            if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+          elif [ -n "$num" ]; then
+            gh issue close "$num" --comment "The backend check passes again ($RUN_URL)."
+          fi

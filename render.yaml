@@ -12,7 +12,7 @@ services:
     name: kulai-traffic-worker
     runtime: python
     region: singapore
-    plan: 0.5c-512mb           # background workers have no free plan on Render (0.5 CPU, 512 MB, about US$7/month)
+    plan: 0.5c-512mb           # no free plan for background workers (0.5 CPU, 512 MB, about US$7/month). If Render rejects this id, use starter
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: python -m kulai_traffic.worker
@@ -28,11 +28,11 @@ services:
           type: web
           name: kulai-traffic-api
           envVarKey: DATABASE_URL
-      - key: TELEGRAM_BOT_TOKEN  # optional: leave empty for no Telegram alerts
+      - key: TELEGRAM_BOT_TOKEN  # optional: leave empty (or type none) for no Telegram alerts
         sync: false
       - key: TELEGRAM_CHAT_IDS   # optional: comma-separated chat ids
         sync: false
-      - key: ANTHROPIC_API_KEY   # optional: leave empty for rule-based reports only
+      - key: ANTHROPIC_API_KEY   # optional: leave empty (or type none) for rule-based reports only
         sync: false
       - key: POLL_INTERVAL_SECONDS
         value: "300"
@@ -65,16 +65,6 @@ services:
           type: worker
           name: kulai-traffic-worker
           envVarKey: TOMTOM_API_KEY
-      - key: TELEGRAM_BOT_TOKEN  # copied from the worker (alert if the worker stops)
-        fromService:
-          type: worker
-          name: kulai-traffic-worker
-          envVarKey: TELEGRAM_BOT_TOKEN
-      - key: TELEGRAM_CHAT_IDS
-        fromService:
-          type: worker
-          name: kulai-traffic-worker
-          envVarKey: TELEGRAM_CHAT_IDS
       - key: REPORT_LANGUAGE
         value: "en"
       - key: DASHBOARD_REFRESH_SECONDS

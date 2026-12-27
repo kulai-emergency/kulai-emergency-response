@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-ALLOWED = {"test-tomtom-key-0000", "123456:TEST-telegram-token", "sk-ant-test-0000000000", "kulai-ci-only"}
+# test-double values used by the tests (not real secrets)
+ALLOWED = {"test-tomtom-key-0000", "123456:TEST-telegram-token", "sk-ant-test-0000000000", "kulai-ci-only", "pa55word", "Pa55%40word"}
 PATTERNS = {
     "TomTom key": re.compile(r"TOMTOM_API_KEY\s*[=:]\s*['\"]?([A-Za-z0-9]{20,})"),
     "key in a TomTom URL": re.compile(r"api\.tomtom\.com[^\s'\"]*[?&]key=([A-Za-z0-9]{20,})"),

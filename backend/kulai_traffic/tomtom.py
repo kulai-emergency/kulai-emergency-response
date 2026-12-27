@@ -53,6 +53,9 @@ class TomTom:
         self.redact = redact
         self.retries = retries
         self.sleep = sleep
+        # called with the request path before each retry; returning False stops retrying (the worker counts every
+        # retry against the monthly request budget, so retries can never exceed the limit)
+        self.retry_guard = None
 
     def _url(self, path: str) -> str:
         return f"{self.base}{path}{'&' if '?' in path else '?'}key={quote(self.key, safe='')}"
@@ -90,6 +93,8 @@ class TomTom:
                     except ValueError:
                         raise ProviderError("bad_format", "TomTom's answer was not valid JSON.") from None
             if attempt < self.retries:
+                if self.retry_guard is not None and not self.retry_guard(path):
+                    break
                 wait = (2, 5, 10)[min(attempt - 1, 2)]
                 logs.warn("TomTom request failed; retrying", attempt=attempt, wait_s=wait, kind=last.kind, error=str(last))
                 self.sleep(wait)

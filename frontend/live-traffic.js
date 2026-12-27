@@ -5,9 +5,11 @@
   var CFG = window.KER_CONFIG || {};
   var BASE = String(CFG.backendUrl || "").replace(/\/+$/, "");
   var TZ = "Asia/Kuala_Lumpur";
-  var LEVEL_LABEL = { free: "Free flow", moderate: "Moderate", heavy: "Heavy", severe: "Severe", closed: "Closed", unknown: "No reading" };
-  var LEVEL_COLOR = { free: "#16A34A", moderate: "#EAB308", heavy: "#F97316", severe: "#DC2626", closed: "#111827", unknown: "#94A3B8" };
-  var LEVEL_ORDER = { closed: 0, severe: 1, heavy: 2, moderate: 3, free: 4, unknown: 5 };
+  var LEVEL_LABEL = { free: "Free flow", moderate: "Moderate", heavy: "Heavy", severe: "Severe", closed: "Closed", unknown: "Low confidence", outdated: "Outdated" };
+  var LEVEL_COLOR = { free: "#16A34A", moderate: "#EAB308", heavy: "#F97316", severe: "#DC2626", closed: "#111827", unknown: "#94A3B8", outdated: "#94A3B8" };
+  var LEVEL_ORDER = { closed: 0, severe: 1, heavy: 2, moderate: 3, free: 4, unknown: 5, outdated: 6 };
+  // level shown for a reading: an outdated reading is never shown with a traffic colour
+  function levelOf(p) { return p.outdated ? "outdated" : p.reliable === false ? "unknown" : p.congestion || "unknown"; }
   var SEV_LABEL = { normal: "Normal", moderate: "Moderate congestion", severe: "Severe impact", critical: "Critical impact", unknown: "Data outdated" };
   var CAT_LABEL = { fire: "Fire and rescue", health: "Hospital or clinic", police: "Police", apm: "Civil defence (APM)" };
   var FAC_CAT = { fire: "fire", hospital: "health", clinic: "health", police: "police", apm: "apm" };
@@ -96,13 +98,13 @@
     if (!fc || !fc.features) return;
     fc.features.forEach(function (f) {
       var p = f.properties || {};
-      var cls = p.reliable === false ? "unknown" : p.congestion || "unknown";
+      var cls = levelOf(p);
       var latlngs = (f.geometry.coordinates || []).map(function (c) { return [c[1], c[0]]; });
       if (latlngs.length < 2) return;
       var old = freshness().cls === "stale";
       var style = { color: LEVEL_COLOR[cls], weight: cls === "closed" ? 6 : 7, opacity: old ? 0.35 : 0.95, lineCap: "round" };
       if (cls === "closed") style.dashArray = "8 7";
-      if (cls === "unknown") style.dashArray = "2 8";
+      if (cls === "unknown" || cls === "outdated") style.dashArray = "2 8";
       L.polyline(latlngs, { color: "#ffffff", weight: style.weight + 4, opacity: 0.85, interactive: false }).addTo(layers.speeds);
       var line = L.polyline(latlngs, style).addTo(layers.speeds);
       line.bindPopup(speedPopup(p));
@@ -116,13 +118,14 @@
     });
   }
   function speedPopup(p) {
-    var cls = p.reliable === false ? "unknown" : p.congestion;
+    var cls = levelOf(p);
     return "<h4>" + escapeHtml(p.road || "Road") + "</h4>" +
       (p.place ? "Near " + escapeHtml(p.place) + "<br>" : "") +
       "Now <b>" + kmh(p.currentSpeed) + "</b>, free-flow " + kmh(p.freeFlowSpeed) + "<br>" +
       "Level: <b>" + escapeHtml(LEVEL_LABEL[cls] || cls) + "</b>" + (p.ratio !== null && p.ratio !== undefined ? " (" + Math.round(p.ratio * 100) + " %)" : "") + "<br>" +
       "TomTom confidence " + (p.confidence !== null && p.confidence !== undefined ? p.confidence.toFixed(2) : "–") + (p.reliable === false ? " (low)" : "") + "<br>" +
-      "Read " + fmtTime(p.retrievedAt) + " (" + ago(p.retrievedAt) + ")";
+      "Read " + fmtTime(p.retrievedAt) + " (" + ago(p.retrievedAt) + ")" +
+      (p.outdated ? "<br><b>Outdated reading: not current traffic.</b>" : "");
   }
 
   function incKind(cat) { return cat === 8 ? "closure" : cat === 1 ? "accident" : cat === 6 ? "jam" : cat === 9 ? "works" : "other"; }
@@ -140,11 +143,15 @@
         L.polyline(f.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }), { color: kind === "closure" ? "#111827" : "#7C2D12", weight: 4, dashArray: kind === "closure" ? "4 6" : null, opacity: 0.9 }).addTo(layers.incidents);
       }
       if (!i.at) return;
-      var m = L.marker([i.at[1], i.at[0]], { icon: L.divIcon({ className: "", html: '<div class="inc-icon inc-' + kind + '">' + INC_GLYPH[kind] + "</div>", iconSize: [26, 26], iconAnchor: [13, 13] }), title: i.categoryLabel, zIndexOffset: 500 });
+      var m = L.marker([i.at[1], i.at[0]], { icon: L.divIcon({ className: "", html: '<div class="inc-icon inc-' + kind + '">' + INC_GLYPH[kind] + "</div>", iconSize: [26, 26], iconAnchor: [13, 13] }), title: i.categoryLabel, zIndexOffset: 500, opacity: incidentsOutdated() ? 0.4 : 1 });
       m.bindPopup(incidentHtml(i));
       m.addTo(layers.incidents);
       i._marker = m;
     });
+  }
+  function incidentsOutdated() {
+    var n = st.summary && st.summary.now;
+    return freshness().cls === "stale" || !!(n && n.stale && n.stale.incidents);
   }
   function incidentHtml(i) {
     var road = i.road || (i.osmRoads && i.osmRoads[0]) || "Road not named by TomTom";
@@ -153,7 +160,8 @@
       (i.delayMin ? "<br>Delay " + i.delayMin + " min" : "") + (i.lengthKm ? ", length " + i.lengthKm + " km" : "") +
       (i.magnitudeLabel && i.magnitudeLabel !== "Unknown" ? "<br>Magnitude: " + escapeHtml(i.magnitudeLabel) : "") +
       (i.startTime ? "<br>Since " + fmtDateTime(i.startTime) : "") +
-      "<br><i>Reported by TomTom, not confirmed by the authorities.</i>";
+      "<br><i>Reported by TomTom, not confirmed by the authorities.</i>" +
+      (incidentsOutdated() ? "<br><b>Outdated: from the last incident data received.</b>" : "");
   }
 
   function drawPlaces() {
@@ -251,15 +259,15 @@
     }
     feats.slice().sort(function (a, b) {
       var A = a.properties, B = b.properties;
-      var ca = A.reliable === false ? "unknown" : A.congestion, cb = B.reliable === false ? "unknown" : B.congestion;
+      var ca = levelOf(A), cb = levelOf(B);
       return (LEVEL_ORDER[ca] - LEVEL_ORDER[cb]) || String(A.road).localeCompare(String(B.road));
     }).forEach(function (f) {
       var p = f.properties;
-      var cls = p.reliable === false ? "unknown" : p.congestion;
+      var cls = levelOf(p);
       var tr = el("tr", "row");
       tr.tabIndex = 0;
       var td1 = el("td"); td1.appendChild(document.createTextNode(p.road || "Road")); td1.appendChild(el("span", "sub", (p.place ? "Near " + p.place + " · " : "") + "read " + fmtTime(p.retrievedAt)));
-      var td4 = el("td"); var lv = el("span", "lvl lvl-" + cls); lv.appendChild(el("i")); lv.appendChild(document.createTextNode(LEVEL_LABEL[cls] + (p.ratio !== null && p.ratio !== undefined && cls !== "closed" ? " " + Math.round(p.ratio * 100) + " %" : ""))); td4.appendChild(lv);
+      var td4 = el("td"); var lv = el("span", "lvl lvl-" + cls); lv.appendChild(el("i")); lv.appendChild(document.createTextNode(LEVEL_LABEL[cls] + (p.ratio !== null && p.ratio !== undefined && cls !== "closed" && cls !== "outdated" ? " " + Math.round(p.ratio * 100) + " %" : ""))); td4.appendChild(lv);
       tr.appendChild(td1); tr.appendChild(el("td", "num", kmh(p.currentSpeed))); tr.appendChild(el("td", "num", kmh(p.freeFlowSpeed))); tr.appendChild(td4);
       if (st.selectedPoint === p.pointId) tr.style.background = "rgba(56,189,248,0.10)";
       var go = function () {
@@ -280,6 +288,7 @@
     var list = (st.summary && st.summary.incidents && st.summary.incidents.list) || [];
     var firstSeen = {};
     ((st.incidents && st.incidents.features) || []).forEach(function (f) { firstSeen[String((f.properties || {}).id)] = (f.properties || {}).firstSeenAt; });
+    if (st.summary && incidentsOutdated()) box.appendChild(el("div", "card critical", "Outdated: incident data was last received at " + fmtTime(st.summary.dataAt.incidents) + ". The list below may no longer be true."));
     if (!list.length) { box.appendChild(el("div", "empty", st.summary ? "TomTom reported no incidents inside the approximate Kulai boundary at the last update." : "Waiting for data…")); return; }
     list.forEach(function (i) {
       var c = el("div", "card click");
@@ -333,6 +342,9 @@
       box.appendChild(c); return;
     }
     var best = result.routes[0];
+    var rs = st.clickRoute ? st.clickRoute.stale : (st.summary && st.summary.now && st.summary.now.stale);
+    if (freshness().cls === "stale" || (rs && rs.incidents && rs.flow)) c.appendChild(el("p", "notverified", "Outdated: no current traffic data, so these times use the last data received."));
+    else if (rs && (rs.incidents || rs.flow)) c.appendChild(el("p", "meta", "Partly outdated: " + (rs.incidents ? "incident" : "speed") + " data is not current and was left out."));
     var eta = el("div", "eta");
     var a = el("div"); a.appendChild(el("b", null, mins(best.etaMinNow))); a.appendChild(el("span", null, "fastest now")); eta.appendChild(a);
     var b = el("div"); b.appendChild(el("b", null, mins(result.normalBestEtaMin))); b.appendChild(el("span", null, "normal conditions")); eta.appendChild(b);

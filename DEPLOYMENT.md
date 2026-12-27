@@ -75,6 +75,10 @@ python -m pytest -q
    Replace `[YOUR-PASSWORD]` with your database password. Use the **Session pooler** string: Render cannot reach the
    direct connection, which is IPv6-only.
 
+   If the password contains `@`, `/`, `#`, `?`, a space or brackets, write it percent-encoded (`@` → `%40`, `/` →
+   `%2F`, `#` → `%23`, `?` → `%3F`), or reset it in Supabase (Project Settings > Database) to letters and digits only.
+   The backend refuses a URL with an unencoded special character and says so on the status page.
+
 **Render**
 
 1. render.com > **Get started** > sign up with GitHub, and allow Render to see the `kulai-emergency-response` repository.
@@ -99,7 +103,11 @@ python -m pytest -q
 3. Click **Apply** (or **Deploy Blueprint**). Render builds both services (3 to 5 minutes).
 
 Your keys now live only in **Render > service > Environment**. To change one later, edit it there and Render restarts
-the service. If a copied value shows empty on the other service, paste it there too.
+the service. Change a copied value (`TOMTOM_API_KEY`, `DATABASE_URL`) on **both** services: the copy may not follow
+later edits. If a copied value shows empty on the other service, paste it there too.
+
+If Render rejects `plan: 0.5c-512mb`, change it to `plan: starter` in `render.yaml` (same instance size) and push.
+If Render insists on a value for an optional variable you do not use, type `none`.
 
 ## 6. Deploy the background worker
 
@@ -154,10 +162,13 @@ Render deploys `kulai-traffic-api` with a health check on `/healthz`. Copy its a
    Waze) at Senai or Federal Route 1 near Kulai and check that the slow roads and incidents broadly agree. Small
    differences are normal: readings are a few minutes apart and each service has its own sources.
 4. Optional, from the worker: **kulai-traffic-worker > Shell** (if your Render plan offers it) and run
-   `python scripts/verify_live.py`. It makes 2 real requests and prints **VERIFIED** only if both came from
+   `python scripts/verify_live.py` (or `python backend/scripts/verify_live.py` if the Shell opens at the repository
+   root). It makes 2 real requests, counted in the monthly budget, and prints **VERIFIED** only if both came from
    api.tomtom.com.
-5. **Actions > Check live backend > Run workflow**. Green means: service up, worker running, data fresh, real data
-   verified. It then runs every 30 minutes and GitHub emails you when it fails.
+5. **Actions > Check live backend > Run workflow** and open the run: the log ends with **OK** when the service is up,
+   the worker is running, the data is fresh and real data is verified. It then runs every 30 minutes. When it finds
+   a problem it opens an issue titled "Live backend check failing" (GitHub emails you) and closes it when all is well
+   again.
 6. In the dashboard, open the Live traffic card: it says the server collects the data and the page sends no request to
    TomTom.
 
@@ -170,7 +181,8 @@ Render deploys `kulai-traffic-api` with a health check on `/healthz`. Copy its a
    times while your computer was off.
 4. In Supabase, **Table Editor > collection_runs** shows a row for every collection, every 18 to 20 minutes, day and
    night.
-5. The scheduled GitHub check (step 9.5) keeps running without your computer and emails you if anything stops.
+5. The scheduled GitHub check (step 9.5) keeps running without your computer and opens an issue (GitHub emails you)
+   if anything stops.
 
 ---
 
@@ -181,7 +193,9 @@ Render deploys `kulai-traffic-api` with a health check on `/healthz`. Copy its a
 3. In your own browser open `https://api.telegram.org/botYOUR_TOKEN/getUpdates` and find `"chat":{"id":...}`. That
    number (negative for groups) is the chat id.
 4. In Render > kulai-traffic-worker > Environment set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_IDS` (comma-separated
-   for several chats). The API service copies them, so it can alert you if the worker stops.
+   for several chats).
+5. Optional: set the same two values on **kulai-traffic-api** too. The API then alerts you if the worker stops
+   sending its heartbeat.
 
 ## Updating the system
 
@@ -205,6 +219,8 @@ Publish website workflow.
 | Status: "not configured" | worker missing `TOMTOM_API_KEY` or `DATABASE_URL`: set it in Render > Environment |
 | Status: NOT VERIFIED, collector running | the worker has not had a successful real answer yet: see its Logs for `key_refused` or `rate_limited` |
 | Badge "Outdated" | the worker stopped or TomTom fails: Render > worker > Logs and Events; a Telegram alert is sent if configured |
+| Status: "DATABASE_URL: the password contains a character..." | percent-encode the password in `DATABASE_URL` (step 4) on both services |
+| Roads show "Outdated" for one road | that monitoring point failed at the last readings; the others are current |
 | Render build fails on `pip install` | check `PYTHON_VERSION` is `3.13` on both services |
 | CI red after a change | open the failed run in Actions; Render will not deploy until it is green |
 | Supabase "project paused" email | open the project in Supabase; this happens only if the worker stopped writing for a week |

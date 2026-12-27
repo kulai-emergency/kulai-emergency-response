@@ -32,10 +32,13 @@ website open.
 - The worker starts by itself when Render deploys it, continues after a restart from where it stopped (no burst of
   requests), and Render restarts it if it crashes. A watchdog ends it if a cycle hangs, so it is started again.
 - Each cycle: 1 TomTom Incident Details request for the Kulai box and 1 Flow Segment Data request per monitoring
-  point. Network errors and HTTP 5xx are retried 3 times with back-off. HTTP 429 waits for `Retry-After`. A refused
-  key pauses requests for 30 minutes and raises an alert.
+  point. Network errors and HTTP 5xx are retried up to 3 times with back-off, and every retry counts against the
+  monthly budget. HTTP 429 waits for `Retry-After`. A refused key pauses requests for 30 minutes and raises an alert.
+  The next collection time is set before each request, so no error can make requests more frequent.
 - Monthly request budgets are counted in the database and shared by the worker and the API. With **pacing on**, the
   interval stretches so the month stays within the limits you set (defaults: TomTom's free monthly requests).
+- Outdated data never counts as current: each speed reading and the incident list are judged by their own age when
+  analysed and again whenever the API answers, and the live page labels anything outdated.
 
 ## Where it watches
 
@@ -57,7 +60,7 @@ website open.
 | Emergency routes | fastest route from the nearest fire station, hospital or clinic and police station to each key place, now vs normal, with up to 2 alternatives (dashboard engine rules) |
 | Accessibility | share of road nodes normally within 10 min of each facility type that are now outside 10 min |
 | Corridors | emergency corridors that are closed, jammed or slow |
-| Alerts | road closure or accident on a corridor, major jam, very slow corridor speeds twice in a row, access loss ≥ 5 % (critical ≥ 15 %), route to a key place ≥ 5 min slower or cut off, deterioration. One key per condition, so the same incident never alerts twice. Cleared after 2 cycles without it |
+| Alerts | road closure or accident on a corridor, major jam, very slow corridor speeds twice in a row, access loss ≥ 5 % (critical ≥ 15 %), route to a key place ≥ 5 min slower or cut off, deterioration. One key per condition, so the same incident never alerts twice. Cleared only after 2 analyses on current data without it: when the data an alert depends on is missing or outdated, the alert stays open |
 | AI report (optional) | Claude (Anthropic API) writes a short summary **from the analysis facts only**. Alerts never wait for it |
 
 ## The website

@@ -1,7 +1,4 @@
 """API: the contract the existing dashboard reads, CORS, request limits, signals, health, and no secret in any answer."""
-import json
-import threading
-import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -180,3 +177,29 @@ def test_watchdog_alerts_when_worker_stops(stack, fake):
         b.watchdog()
         assert any(a["key"] == "system:worker" and a["level"] == "critical" for a in store.open_alerts())
         assert c.get("/api/traffic/status").json()["collector"]["alive"] is False
+
+
+def test_freshness_is_judged_at_request_time(stack):
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import update
+    from kulai_traffic.db import flow_t, now_iso, snap_t
+    c, s, store = stack(scenario="congested")
+    old = now_iso(datetime.now(timezone.utc) - timedelta(hours=5))
+    with store.engine.begin() as cx:
+        cx.execute(update(snap_t).where(snap_t.c.kind == "incidents").values(retrieved_at=old))
+        cx.execute(update(flow_t).values(retrieved_at=old))
+    with c:
+        er = c.get("/api/emergency-routes", params={"lat": 1.6012, "lon": 103.6447, "category": "fire"}).json()
+        assert er["stale"] == {"incidents": True, "flow": True} and er["liveReadingsUsed"] == 0 and er["outdatedReadingsLeftOut"] == 8
+        assert er["routes"][0]["incidentIdsOnRoute"] == [] and er["routes"][0]["liveSpeedShare"] == 0
+        sm = c.get("/api/traffic/summary").json()
+        assert sm["now"]["stale"] == {"incidents": True, "flow": True} and sm["stale"] == {"incidents": False, "flow": False}
+        sp = c.get("/api/traffic/speeds").json()
+        assert all(f["properties"]["outdated"] for f in sp["features"]) and sp["outdatedPoints"] == 8
+
+
+def test_forged_forwarded_for_does_not_bypass_limits(stack):
+    c, s, _ = stack()
+    with c:
+        codes = [c.get("/api/traffic/flow", params={"point": f"1.60{i:02d},103.6400"}, headers={"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.7"}).status_code for i in range(12)]
+        assert codes.count(429) >= 2

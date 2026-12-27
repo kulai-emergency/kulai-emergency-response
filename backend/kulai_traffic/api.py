@@ -28,7 +28,7 @@ import threading
 import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,7 +36,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from . import __version__, logs
 from .alerts import Alerts
-from .analysis import Boundary, build_conditions, emergency_routes, flow_obs_from_rows, parse_incident
+from .analysis import Boundary, build_conditions, current_inputs, emergency_routes, flow_obs_from_rows, parse_incident
 from .config import Settings, is_real_tomtom, load_settings
 from .db import Store, day_key, month_key, now_iso, parse_iso
 from .network import CATEGORY_LABEL, load_network
@@ -111,6 +111,16 @@ class Backend:
         age = (datetime.now(timezone.utc) - at).total_seconds() if at else None
         return {**hb, "ageS": round(age) if age is not None else None, "alive": age is not None and age < self.s.collector_alive_s}
 
+    def effective(self) -> dict:
+        hb = self.store.get_meta("worker_heartbeat") or {}
+        return {"incidentsS": (hb.get("incidents") or {}).get("intervalS"), "flowS": (hb.get("flow") or {}).get("intervalS")}
+
+    def current(self, rows=None) -> dict:
+        """What of the stored data is still current right now (judged at request time, not when it was analysed)."""
+        inc = self.store.get_snapshot("incidents")
+        rows = self.store.latest_flow() if rows is None else rows
+        return current_inputs(self.s, inc, rows, self.effective(), datetime.now(timezone.utc)) | {"rows": rows}
+
     def status(self) -> dict:
         hb = self.heartbeat()
         li, lf = self.store.last_run("incidents", ok_only=True), self.store.last_run("flow", ok_only=True)
@@ -174,6 +184,8 @@ class Backend:
         if not rows:
             return 503, {"error": "no_data", "message": "The background worker has not stored any live speeds yet.", "retrievedAt": None}
         s = self.s
+        cur = self.current(rows)
+        fresh_ids = {o["pointId"] for o in cur["flow"]}
         feats = []
         for o in flow_obs_from_rows(rows):
             if len(o["coordinates"]) < 2:
@@ -185,30 +197,28 @@ class Backend:
                 "currentSpeed": o["currentSpeed"], "freeFlowSpeed": o["freeFlowSpeed"], "currentTravelTime": o["currentTravelTime"], "freeFlowTravelTime": o["freeFlowTravelTime"],
                 "confidence": o["confidence"], "roadClosure": o["roadClosure"], "ratio": round(ratio, 3) if ratio is not None else None, "congestion": cls,
                 "reliable": (o["confidence"] or 0) >= s.min_confidence, "retrievedAt": o["retrievedAt"], "requestedPoint": [o["lon"], o["lat"]],
+                "outdated": o["pointId"] not in fresh_ids,
             }})
         at = max(o["retrieved_at"] for o in rows)
         hb = self.heartbeat()
         return 200, {
             "type": "FeatureCollection", "retrievedAt": at, "points": len(feats), "intervalSeconds": (hb.get("flow") or {}).get("intervalS") or s.interval_s,
-            "features": feats, "thresholds": {"severe": s.severe_ratio, "heavy": s.heavy_ratio, "moderate": s.moderate_ratio, "minConfidence": s.min_confidence},
+            "features": feats, "outdatedPoints": cur["outdatedPoints"], "outdatedAfterMinutes": cur["limits"]["flowMin"],
+            "thresholds": {"severe": s.severe_ratio, "heavy": s.heavy_ratio, "moderate": s.moderate_ratio, "minConfidence": s.min_confidence},
             "source": "TomTom Traffic Flow Segment Data v4, one request per monitoring point", "attribution": ATTRIBUTION,
             "note": "Nearest-road samples at the monitoring points only, not the whole road network. retrievedAt is when the worker fetched each reading.",
         }
 
     def conditions(self):
-        """Current road conditions from the stored data (cached until new data arrives)."""
-        inc = self.store.get_snapshot("incidents")
-        rows = self.store.latest_flow()
-        key = ((inc or {}).get("retrieved_at"), tuple(r["id"] for r in rows))
+        """Current road conditions from the stored data that is still current now (cached until that changes)."""
+        cur = self.current()
+        key = (cur["incAt"], cur["incStale"], tuple(sorted(o["pointId"] + o["retrievedAt"] for o in cur["flow"])))
         if self.cond_cache and self.cond_cache[0] == key:
-            return self.cond_cache[1]
-        latest = self.store.latest_analysis() or {}
-        stale = latest.get("stale") or {"incidents": True, "flow": True}
-        incidents = [] if stale.get("incidents") else [parse_incident(f, i) for i, f in enumerate(((inc or {}).get("data") or {}).get("features", []))]
-        flow = [] if stale.get("flow") else flow_obs_from_rows(rows)
-        cond = build_conditions(self.net, flow, incidents, self.s.apply_jam_delays)
+            return self.cond_cache[1], cur
+        incidents = [parse_incident(f, i) for i, f in enumerate(cur["features"])]
+        cond = build_conditions(self.net, cur["flow"], incidents, self.s.apply_jam_delays)
         self.cond_cache = (key, cond)
-        return cond
+        return cond, cur
 
     # ------------------------------------------------------------------------------------------------ on-demand TomTom
     def take_on_demand(self, api: str, monthly_limit: int) -> bool:
@@ -247,9 +257,11 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
     async def lifespan(app: FastAPI):
         b = backend
         if b is None:
-            for p in s.problems("api"):
+            problems = s.problems("api")
+            for p in problems:
                 logs.error(p)
-            store = Store(s.database_url) if s.database_url else None
+            db_ok = s.database_url and not any(p.startswith("DATABASE_URL") for p in problems)
+            store = Store(s.database_url) if db_ok else None
             if store:
                 await asyncio.to_thread(store.init_schema)
             b = Backend(s, store=store) if store else None
@@ -287,9 +299,9 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
 
     def ip(req: Request) -> str:
         if s.trust_proxy:
-            f = req.headers.get("x-forwarded-for", "").split(",")[0].strip()
-            if f:
-                return f
+            parts = [p.strip() for p in req.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+            if parts:
+                return parts[-1]  # added by the platform's proxy; the left-most entries can be forged by the client
         return req.client.host if req.client else "unknown"
 
     def limited(req: Request, kind: str, per_min: int):
@@ -343,10 +355,13 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
         r = limited(req, "api", 120)
         if r:
             return r
-        a = B().store.latest_analysis()
+        b = B()
+        a = b.store.latest_analysis()
         if not a:
             return nocache({"error": "no_data", "message": "No analysis yet: the worker has not completed a cycle."}, 503)
-        return nocache({**a, "attribution": ATTRIBUTION})
+        cur = b.current()
+        return nocache({**a, "now": {"stale": {"incidents": cur["incStale"], "flow": cur["flowStale"]}, "ageMin": {"incidents": cur["ageInc"], "flow": cur["ageFlow"]},
+                                     "outdatedPoints": cur["outdatedPoints"], "staleAfterMin": cur["limits"]}, "attribution": ATTRIBUTION})
 
     @app.get("/api/traffic/history")
     def history(req: Request, hours: float = 24, point: str | None = None):
@@ -368,10 +383,10 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
         if category not in CATEGORY_LABEL:
             return nocache({"error": "bad_category", "message": f"category must be one of {', '.join(CATEGORY_LABEL)}."}, 400)
         b = B()
-        cond = b.conditions()
+        cond, cur = b.conditions()
         out = emergency_routes(b.net, cond, lon, lat, category, s, facility_id=facility)
-        latest = b.store.latest_analysis() or {}
-        return nocache({**out, "dataAt": latest.get("dataAt"), "stale": latest.get("stale"),
+        return nocache({**out, "dataAt": {"incidents": cur["incAt"], "flow": cur["flowAt"]}, "stale": {"incidents": cur["incStale"], "flow": cur["flowStale"]},
+                        "liveReadingsUsed": len(cur["flow"]), "outdatedReadingsLeftOut": cur["outdatedPoints"],
                         "note": "Modelled car travel times on the OSM network with TomTom live speeds where measured and TomTom-reported closures; not verified emergency-vehicle times."})
 
     @app.get("/api/alerts")
@@ -393,7 +408,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
     # ---------------------------------------------------------------------------------------------- on-demand TomTom (dashboard)
     @app.get("/api/traffic/flow")
     def flow(req: Request, point: str = ""):
-        r = limited(req, "api", 60)
+        r = limited(req, "ondemand", 10)
         if r:
             return r
         p = parse_latlon(point)
@@ -426,7 +441,7 @@ def create_app(settings: Settings | None = None, backend: Backend | None = None)
 
     @app.get("/api/traffic/route")
     def route(req: Request, start: str = "", end: str = ""):
-        r = limited(req, "api", 30)
+        r = limited(req, "ondemand", 10)
         if r:
             return r
         a, z = parse_latlon(start), parse_latlon(end)

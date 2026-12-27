@@ -6,9 +6,10 @@ browser, and removed from every log line and error message (see `Settings.redact
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_DATA_DIR = HERE.parent / "data"
@@ -32,6 +33,27 @@ def _num(env, k, d, lo=None, hi=None, cast=float):
     if hi is not None:
         x = min(hi, x)
     return x
+
+
+_EMPTY = {"none", "-", "off", "no", "null", "skip", "n/a"}
+
+
+def _opt(env, k):
+    """An optional secret: empty, or a placeholder such as 'none' typed because a form insisted, means not set."""
+    v = _str(env, k)
+    return "" if v.lower() in _EMPTY else v
+
+
+def db_userinfo(url: str) -> tuple[str, str]:
+    """(user, raw password) of a database URL, also when the password has unencoded @ / # ? characters."""
+    if "://" not in (url or ""):
+        return "", ""
+    rest = url.split("://", 1)[1]
+    if "@" not in rest:
+        return "", ""
+    info = rest.rsplit("@", 1)[0]
+    user, _, pw = info.partition(":")
+    return user, pw
 
 
 def _bool(env, k, d):
@@ -103,14 +125,16 @@ class Settings:
 
     def secrets(self) -> list[str]:
         out = [self.tomtom_key, self.telegram_token, self.anthropic_key]
-        if self.database_url:
-            p = urlparse(self.database_url)
-            if p.password:
-                out.append(p.password)
-        return [s for s in out if s and len(s) >= 4]
+        _, pw = db_userinfo(self.database_url)
+        if pw:
+            # the password as written, decoded, and each piece of it: a password with an unencoded "@" makes the
+            # driver show its tail as part of a host name in error messages
+            out += [pw, unquote(pw)] + [x for x in re.split(r"[@/#?:]", pw) if len(x) >= 4]
+        return sorted({x for x in out if x and len(x) >= 4}, key=len, reverse=True)
 
     def redact(self, text) -> str:
         s = str(text)
+        s = re.sub(r"(://)[^\s/]*@", r"\1***@", s)  # any user:password@ in a URL
         for sec in self.secrets():
             s = s.replace(sec, "***")
         return s
@@ -120,6 +144,13 @@ class Settings:
         out = []
         if not self.database_url:
             out.append("DATABASE_URL is not set (use the Supabase 'Session pooler' connection string).")
+        else:
+            _, pw = db_userinfo(self.database_url)
+            if re.search(r"[@/#?\s\[\]]", pw or ""):
+                out.append("DATABASE_URL: the password contains a character that must be percent-encoded in a URL (@ / # ? space [ ]). "
+                           "Write @ as %40, / as %2F, # as %23, ? as %3F, or reset the Supabase database password to letters and digits only.")
+            if "[YOUR-PASSWORD]" in self.database_url:
+                out.append("DATABASE_URL still contains [YOUR-PASSWORD]: replace it with your Supabase database password.")
         if role == "worker" and not self.tomtom_key:
             out.append("TOMTOM_API_KEY is not set on the worker. Add it in Render > kulai-traffic-worker > Environment.")
         if self.telegram_token and not self.telegram_chat_ids:
@@ -167,10 +198,10 @@ def load_settings(env=None) -> Settings:
     s.remind_minutes = int(_num(env, "ALERT_REMIND_MINUTES", 120, 10))
     s.stale_minutes = int(_num(env, "STALE_ALERT_MINUTES", 45, 5))
     s.collector_stall_minutes = int(_num(env, "COLLECTOR_STALL_ALERT_MINUTES", 10, 2))
-    s.telegram_token = _str(env, "TELEGRAM_BOT_TOKEN")
-    s.telegram_chat_ids = [c.strip() for c in _str(env, "TELEGRAM_CHAT_IDS").split(",") if c.strip()]
+    s.telegram_token = _opt(env, "TELEGRAM_BOT_TOKEN")
+    s.telegram_chat_ids = [c.strip() for c in _opt(env, "TELEGRAM_CHAT_IDS").split(",") if c.strip() and c.strip().lower() not in _EMPTY]
     s.telegram_base = _str(env, "TELEGRAM_BASE_URL", s.telegram_base).rstrip("/")
-    s.anthropic_key = _str(env, "ANTHROPIC_API_KEY")
+    s.anthropic_key = _opt(env, "ANTHROPIC_API_KEY")
     s.anthropic_base = _str(env, "ANTHROPIC_BASE_URL", s.anthropic_base).rstrip("/")
     s.anthropic_model = _str(env, "ANTHROPIC_MODEL", s.anthropic_model)
     s.ai_max_tokens = int(_num(env, "AI_MAX_TOKENS", 700, 100, 4000))

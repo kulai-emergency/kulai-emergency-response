@@ -122,3 +122,5 @@ table.roads { width: 100%; border-collapse: collapse; font-size: 13px; }
   .bar-right { margin-left: 0; width: 100%; justify-content: space-between; }
   .legend { bottom: 12px; left: 8px; font-size: 11px; padding: 8px 10px; }
 }
+.lvl-outdated i { background: transparent; border: 1px dashed var(--unknown); }
+.lvl-outdated { color: var(--text-2); }

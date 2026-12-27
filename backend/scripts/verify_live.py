@@ -31,6 +31,19 @@ def main() -> int:
     net = load_network(s.data_dir)
     pt = net.monitoring_points[0]
     out = {"baseUrl": s.tomtom_base, "realTomTom": real, "at": now_iso()}
+    store = None
+    if s.database_url and not s.problems("api"):
+        try:
+            store = Store(s.database_url)
+            store.init_schema(attempts=3)
+            # these 2 requests count against the same monthly budget as the worker's
+            if not (store.take_budget("incidents", 1, s.monthly["incidents"]) and store.take_budget("flow", 1, s.monthly["flow"])):
+                print("The monthly TomTom request limit set on this server is used up; not sending requests.")
+                return 1
+        except Exception as e:  # noqa: BLE001
+            print(f"(database not used: {s.redact(str(e))[:200]})")
+            store = None
+    tt.retries = 1
     ok = True
     try:
         feats = tt.incidents(s.bbox)
@@ -48,10 +61,8 @@ def main() -> int:
         out["flow"] = {"ok": False, "error": f"{e.kind}: {e}"}
     print(json.dumps(out, indent=2))
     verified = ok and real
-    if s.database_url:
+    if store:
         try:
-            store = Store(s.database_url)
-            store.init_schema(attempts=3)
             v = store.get_meta("live_verification") or {}
             v["manualCheck"] = {**out, "verified": verified}
             if verified:

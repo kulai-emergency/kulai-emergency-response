@@ -67,6 +67,19 @@ class Worker:
         self.last_tick = time.monotonic()
         self.iv: dict = {}
         self.stopping = False
+        self.tomtom.retry_guard = self._retry_guard
+
+    def _retry_guard(self, path: str) -> bool:
+        """Called before each retry of a TomTom request: retries count against the month's budget like any request."""
+        if "incidentDetails" in path:
+            ok = self.store.take_budget("incidents", 1, self.s.monthly["incidents"])
+        elif "flowSegmentData" in path:
+            ok = self.store.take_budget("flow", 1, self.s.flow_limit_for_collector)
+        else:
+            return False
+        if not ok:
+            logs.warn("TomTom retry skipped: monthly request limit reached", path=path.split("?")[0])
+        return ok
 
     # ------------------------------------------------------------------------------------------------ points + pacing
     def ensure_points(self) -> list[dict]:
@@ -99,9 +112,9 @@ class Worker:
         if wait:
             t = time.time() + wait
             if kind == "incidents":
-                self.next_incidents = t
+                self.next_incidents = max(self.next_incidents, t)
             else:
-                self.next_flow = t
+                self.next_flow = max(self.next_flow, t)
 
     def _on_ok(self):
         self.alerts.resolve_system("system:key")
@@ -147,7 +160,15 @@ class Worker:
             "source": "TomTom Traffic Incident Details v5 (timeValidityFilter=present)", "attribution": ATTRIBUTION,
             "note": "Bounding box is approximate, not the district boundary. An empty list means no incidents were reported, not that there are none. Collected by the background worker.",
         }
-        self.store.save_incidents(run, at, fc, parsed)
+        try:
+            self.store.save_incidents(run, at, fc, parsed)
+        except Exception as e:  # noqa: BLE001
+            logs.error("incidents received but could not be stored", run=run, error=self.s.redact(str(e))[:300])
+            try:
+                self.store.finish_run(run, "failed", 1, 0, "storing failed: " + self.s.redact(str(e))[:300])
+            except Exception:  # noqa: BLE001
+                pass
+            return None
         counts = {"total": len(parsed), "inside": sum(p["inside"] for p in parsed), "closures": sum(1 for p in parsed if p["inside"] and p["category"] == 8),
                   "accidents": sum(1 for p in parsed if p["inside"] and p["category"] == 1), "jams": sum(1 for p in parsed if p["inside"] and p["category"] == 6)}
         self.store.finish_run(run, "ok", 1, 1, detail=counts)
@@ -174,6 +195,7 @@ class Worker:
         for p in pts:
             if self.stopping or halt:
                 break
+            self.heartbeat()
             sent += 1
             try:
                 o = self.tomtom.flow_segment(p["lat"], p["lon"])
@@ -207,7 +229,7 @@ class Worker:
         eff = {"incidentsS": (self.iv.get("incidents") or {}).get("intervalS"), "flowS": (self.iv.get("flow") or {}).get("intervalS")}
         snap, _ = analyse(self.net, self.boundary, self.s, self.store.get_snapshot("incidents"), self.store.latest_flow(), prev30, eff, now)
         self.store.save_analysis(snap, summary_of(snap))
-        res = self.alerts.reconcile(alert_candidates(snap, prev_last, self.s))
+        res = self.alerts.reconcile(alert_candidates(snap, prev_last, self.s), fresh={"incidents": not snap["stale"]["incidents"], "flow": not snap["stale"]["flow"]})
         triggered = bool(res["opened"] or res["escalated"])
         due_ai = self.s.ai_every_minutes > 0 and time.time() - self.last_ai >= self.s.ai_every_minutes * 60
         if (triggered and self.s.ai_on_alert) or due_ai or trigger == "once":
@@ -233,6 +255,7 @@ class Worker:
             self.alerts.resolve_system("system:stale")
 
     def heartbeat(self, **extra):
+        self.last_tick = time.monotonic()  # progress: keeps the watchdog from ending a long but working cycle
         iv = self.iv
         self.store.set_meta("worker_heartbeat", {
             "at": now_iso(), "pid": os.getpid(), "version": __version__, "commit": self.s.commit or None,
@@ -255,13 +278,15 @@ class Worker:
         ran = {"incidents": None, "flow": None, "analysis": None}
         try:
             if force or (t >= self.next_incidents and iv["incidents"]["intervalS"]):
+                # the next time is set before the request, so an error (even a crash in storing) never makes
+                # requests more frequent than the paced interval
+                self.next_incidents = max(self.next_incidents, t + (iv["incidents"]["intervalS"] or 3600))
                 ran["incidents"] = self.collect_incidents()
-                if self.next_incidents <= t:
-                    self.next_incidents = t + (iv["incidents"]["intervalS"] or 3600)
+                self.heartbeat()
             if iv["flowPoints"] and (force or (t >= self.next_flow and iv["flow"]["intervalS"])):
+                self.next_flow = max(self.next_flow, t + (iv["flow"]["intervalS"] or 3600))
                 ran["flow"] = self.collect_flow()
-                if self.next_flow <= t:
-                    self.next_flow = t + (iv["flow"]["intervalS"] or 3600)
+                self.heartbeat()
             if ran["incidents"] or ran["flow"] or force:
                 ran["analysis"] = self.analyse_now("once" if force else "cycle")
             self.check_stale()
@@ -289,9 +314,10 @@ def _standby(s: Settings, problems: list[str]):
     for p in problems:
         logs.error(p)
     store = None
+    db_ok = s.database_url and not any(p.startswith("DATABASE_URL") for p in problems)
     while True:
         try:
-            if store is None and s.database_url:
+            if store is None and db_ok:
                 store = Store(s.database_url)
                 store.init_schema(attempts=1)
             if store:

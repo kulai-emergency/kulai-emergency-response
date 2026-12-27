@@ -6,13 +6,20 @@ absent for ALERT_CLEAR_AFTER_CYCLES analyses before the alert is cleared, so ale
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 from . import logs
 from .db import now_iso, parse_iso
 from .telegram import Telegram, escape
 
 LEVEL = {"info": 0, "warning": 1, "critical": 2}
+# the data each kind of alert is judged on: an alert is only cleared when that data is current, so a failed or
+# stale collection never reads as "the road is clear again"
+KIND_SOURCES = {
+    "closure": ("incidents",), "accident": ("incidents",), "jam": ("incidents",),
+    "slow": ("flow",), "deterioration": ("flow",),
+    "access": ("incidents", "flow"), "route": ("incidents", "flow"),
+}
 ICON = {"info": "ℹ️", "warning": "⚠️", "critical": "🚨", "cleared": "✅"}
 MYT = timezone(timedelta(hours=8))
 
@@ -47,7 +54,9 @@ class Alerts:
         status = "not configured" if r.get("skipped") else f"sent {state}" if r["ok"] else f"failed: {'; '.join(r['errors'])}"
         self.store.update_alert(a["id"], last_notified_at=now_iso(), notify_status=status[:500])
 
-    def reconcile(self, candidates: list[dict]) -> dict:
+    def reconcile(self, candidates: list[dict], fresh: dict | None = None) -> dict:
+        """fresh: {"incidents": bool, "flow": bool}, whether that data was current in this analysis."""
+        fresh = fresh or {"incidents": True, "flow": True}
         t = now_iso()
         open_ = [a for a in self.store.open_alerts() if not a["key"].startswith("system:")]
         by_key = {a["key"]: a for a in open_}
@@ -71,8 +80,12 @@ class Alerts:
                 self._notify(a, "escalated")
             elif cur.get("last_notified_at") and (parse_iso(t) - parse_iso(cur["last_notified_at"])).total_seconds() >= self.s.remind_minutes * 60:
                 self._notify(a, "reminder")
+        kept_unknown = []
         for a in open_:
             if a["key"] in seen:
+                continue
+            if not all(fresh.get(src, False) for src in KIND_SOURCES.get(a.get("kind") or "", ("incidents", "flow"))):
+                kept_unknown.append(a["key"])  # condition cannot be judged: keep the alert open, do not count a miss
                 continue
             n = (a.get("absent_cycles") or 0) + 1
             if n >= self.s.clear_after_cycles:
@@ -81,9 +94,10 @@ class Alerts:
                 self._notify(a, "cleared")
             else:
                 self.store.update_alert(a["id"], absent_cycles=n, updated_at=t)
-        if opened or escalated or cleared:
-            logs.info("alerts reconciled", opened=[a["key"] for a in opened], escalated=[a["key"] for a in escalated], cleared=[a["key"] for a in cleared])
-        return {"opened": opened, "escalated": escalated, "cleared": cleared}
+        if opened or escalated or cleared or kept_unknown:
+            logs.info("alerts reconciled", opened=[a["key"] for a in opened], escalated=[a["key"] for a in escalated], cleared=[a["key"] for a in cleared],
+                      kept_data_unavailable=kept_unknown)
+        return {"opened": opened, "escalated": escalated, "cleared": cleared, "keptDataUnavailable": kept_unknown}
 
     def raise_system(self, key: str, level: str, title: str, message: str, data=None) -> int:
         cur = next((a for a in self.store.open_alerts() if a["key"] == key), None)
