@@ -14,6 +14,7 @@ npm install          # once
 npm run dev          # opens a local server with live reload, e.g. http://localhost:5173/
 npm run build        # makes dist/, the files GitHub Pages publishes
 npm run preview      # serves dist/ to check the build
+npm run build:single # after build: one file, Kulai-Emergency-Response.html, that opens with a double-click
 ```
 
 Live traffic and emergency signals need the backend. For a local backend (`docker compose up` in the repository

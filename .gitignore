@@ -16,3 +16,4 @@ venv/
 node_modules/
 # website build output (made by npm run build in frontend/)
 frontend/dist/
+frontend/Kulai-Emergency-Response.html
