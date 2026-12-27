@@ -22,6 +22,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 FRONTEND = BACKEND.parent / "frontend"
+SITE_BUILD = FRONTEND / "dist"  # made by `npm ci && npm run build` in frontend/ (CI does this before the tests)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fake_providers import TEST_ANTHROPIC_KEY, TEST_TELEGRAM_TOKEN, TEST_TOMTOM_KEY  # noqa: E402
 
@@ -41,6 +42,18 @@ def wait_http(url: str, timeout: float = 60) -> None:
         except Exception:  # noqa: BLE001
             time.sleep(0.3)
     raise TimeoutError(url)
+
+
+def ensure_site_built() -> None:
+    """The website is a Vite project: serve its build. Build it once if it is missing and npm is available."""
+    if (SITE_BUILD / "index.html").exists():
+        return
+    npm = shutil.which("npm")
+    if not npm:
+        raise RuntimeError("frontend/dist is missing: run `npm ci && npm run build` in frontend/ first")
+    if not (FRONTEND / "node_modules").exists():
+        subprocess.run([npm, "ci"], cwd=FRONTEND, check=True)
+    subprocess.run([npm, "run", "build"], cwd=FRONTEND, check=True)
 
 
 class Stack:
@@ -84,9 +97,10 @@ class Stack:
         wait_http(self.api + "/healthz")
 
     def start_web(self):
+        ensure_site_built()
         if self.site.exists():
             shutil.rmtree(self.site)
-        shutil.copytree(FRONTEND, self.site)
+        shutil.copytree(SITE_BUILD, self.site)
         (self.site / "config.js").write_text(f'window.KER_CONFIG = {{ backendUrl: "{self.api}" }};\n')
         self._start("web", [sys.executable, "-m", "http.server", str(self.p_web), "--bind", "127.0.0.1", "--directory", str(self.site)], BACKEND)
         wait_http(self.web + "/index.html")

@@ -14,3 +14,5 @@ __pycache__/
 venv/
 .pytest_cache/
 node_modules/
+# website build output (made by npm run build in frontend/)
+frontend/dist/

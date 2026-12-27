@@ -65,10 +65,11 @@ website open.
 
 ## The website
 
-- `frontend/index.html`: the existing dashboard. The only change is one added line that loads `config.js` and
-  `backend-link.js`, which send its `/api/...` requests to the Render backend. In cloud mode its Live traffic card
-  reads the stored data, so no visitor ever enters a key.
-- `frontend/live-traffic.html`: Leaflet map of the monitored roads (4 colours plus closed), incidents, accidents and
+- `frontend/`: the dashboard as editable source (React + Vite), rebuilt from the previous built page with the same
+  design and functions. GitHub Actions builds it (`npm run build`) and publishes `frontend/dist/`. `config.js` and
+  `backend-link.js` send its `/api/...` requests to the Render backend; in cloud mode its Live traffic card reads the
+  stored data, so no visitor ever enters a key. How to run and change it: [frontend/README.md](frontend/README.md).
+- `frontend/public/live-traffic.html`: Leaflet map of the monitored roads (4 colours plus closed), incidents, accidents and
   closures, facilities, key places and emergency routes, plus panels for roads (road name, current speed, free-flow
   speed, level), incidents, routes, alerts and status. It shows the last update time, refreshes every 60 s, and says
   clearly when data is delayed, outdated, unavailable or not verified.
@@ -91,13 +92,13 @@ Check TomTom's terms for your plan on storing traffic data. The database keeps 3
 ```
 render.yaml                  Render Blueprint (worker + web service, secrets asked once)
 .github/workflows/ci.yml     tests on every push; Render deploys only after they pass
-.github/workflows/pages.yml  publishes frontend/ to GitHub Pages, writes config.js from BACKEND_URL
+.github/workflows/pages.yml  builds frontend/ and publishes it to GitHub Pages, writes config.js from BACKEND_URL
 .github/workflows/health-check.yml  checks the live backend every 30 min (fails and emails you if down or stale)
 backend/kulai_traffic/       worker.py, api.py, tomtom.py, analysis.py, network.py, db.py, alerts.py, reports.py ...
 backend/data/                road network export, boundary, places, traffic sources
 backend/scripts/             verify_live.py (real-key check), check_backend.py, scan_secrets.py, check_blueprint.py
 backend/tests/               unit, API and browser tests; fake_providers.py is a TEST DOUBLE
-frontend/                    the website (dashboard + live traffic page)
+frontend/                    the website: dashboard source (src/, React + Vite) and public/ (data, live traffic page)
 tools/                       network export and reference answers from the dashboard engine (Node.js)
 ```
 

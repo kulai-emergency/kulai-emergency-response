@@ -1,7 +1,7 @@
 # Local run of the whole backend on your own computer (PostgreSQL + API + worker), with your key in .env.
 #   cp .env.example .env    (fill in TOMTOM_API_KEY)
 #   docker compose up --build
-#   then open frontend/ with:  python -m http.server 8080 --directory frontend   (set backendUrl in config.js to http://localhost:8000)
+#   then the website:  cd frontend && npm install && npm run dev   (set backendUrl in frontend/public/config.js to http://localhost:8000)
 services:
   db:
     image: postgres:16

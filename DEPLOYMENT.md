@@ -19,15 +19,17 @@ What you will have at the end:
 
 The repository folder contains everything:
 
-- `frontend/` is the website. `index.html` is your existing dashboard, byte for byte, plus one added line in `<head>`
-  that loads `config.js` and `backend-link.js`. `data/` is your existing data, unchanged. `live-traffic.html` is the
-  new Leaflet page.
+- `frontend/` is the website. `src/` is the dashboard source (React + Vite), rebuilt from your previous dashboard
+  with the same design and functions; GitHub Actions builds it, so you never upload built files yourself.
+  `public/data/` is your existing data, unchanged. `public/live-traffic.html` is the Leaflet page.
 - `backend/` is the Python worker and API. `render.yaml` describes both services for Render.
 - No key is anywhere in these files. Do not add a `.env` file to the repository (`.gitignore` blocks it).
 
-Optional, to run the tests on your computer first (Python 3.13):
+Optional, to run the tests on your computer first (Python 3.13; Node.js 22 to build the website for the browser
+tests, which build it themselves when `npm` is installed):
 
 ```bash
+cd frontend && npm ci && npm run build && cd ..
 cd backend
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
@@ -52,7 +54,11 @@ python -m pytest -q
    ```
 
    Without Git, use **GitHub Desktop** (File > Add local repository > Publish repository), or the web page's
-   **uploading an existing file** link: drag the *contents* of the folder (not the folder itself) and commit.
+   **uploading an existing file** link: drag the *contents* of the folder (not the folder itself) and commit. The web
+   page takes at most 100 files at a time and the project has about 125, so upload everything except `frontend/src`
+   first, then open the `frontend` folder on GitHub and upload `src` the same way (the checks of the first upload fail
+   until `src` is there; that is expected). Never upload `node_modules` or
+   `dist` (they are made by `npm`; `.gitignore` already leaves them out).
 4. Open the **Actions** tab. **CI** runs the tests (about 5 minutes) and **Publish website** publishes the pages
    (without live traffic until step 8). Both should end green.
 

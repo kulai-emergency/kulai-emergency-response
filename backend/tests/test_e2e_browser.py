@@ -1,5 +1,5 @@
 """Browser tests of the website against the whole system running as separate processes (tests/stack.py):
-the Leaflet live traffic page and the existing dashboard connected through backend-link.js.
+the Leaflet live traffic page and the dashboard (frontend/, built with Vite) connected through backend-link.js.
 
 Needs Chrome or Chromium (CHROME_PATH, /usr/bin/google-chrome, or Playwright's own browser). Skipped otherwise.
 The providers are the TEST DOUBLE: the page must say the data is not verified live traffic.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -123,7 +124,7 @@ def test_live_traffic_page_mobile(stack, browser):
     ctx.close()
 
 
-def test_existing_dashboard_uses_backend(stack, browser):
+def test_dashboard_uses_backend(stack, browser):
     ctx, page, errors, requests = open_page(browser, stack.web + "/index.html")
     page.wait_for_function("window.__KER__ && window.__KER__.getState().traffic && window.__KER__.getState().traffic.incidents.length > 0", timeout=60000)
     t = page.evaluate("() => { const t = window.__KER__.getState().traffic; return { n: t.incidents.length, speeds: t.speeds.size, status: t.status, message: t.message }; }")
@@ -148,6 +149,36 @@ def test_signal_reaches_other_device(stack, browser, net):
     req = urllib.request.Request(stack.api + "/api/signals", data=body, headers={"Content-Type": "application/json", "Origin": stack.web}, method="POST")
     sig = json.load(urllib.request.urlopen(req, timeout=10))
     page.wait_for_function(f"window.__KER__.getState().emergency.signals.some(s => s.id === '{sig['id']}')", timeout=20000)
+    ctx.close()
+
+
+def test_dashboard_simulation_and_route(stack, browser):
+    """The rebuilt dashboard: every section renders, a simulated closure changes the results, a route is found."""
+    ctx, page, errors, _ = open_page(browser, stack.web + "/index.html", width=1500, height=950)
+    page.wait_for_function("window.__KER__ && window.__KER__.getResults() && window.__KER__.getResults().base", timeout=90000)
+    page.get_by_role("button", name="Skip intro").click()
+    for sec in ["overview", "gis-map", "road-simulation", "accessibility", "emergency", "about"]:
+        assert page.locator(f"#sec-{sec}").count() == 1, sec
+    assert "354.2" in page.inner_text("#sec-overview")
+    assert "MUHAMMAD FITRI" in page.inner_text("#sec-about")
+    page.evaluate("""() => { const K = window.__KER__; const e = K.getEngine(); const base = K.getResults().base;
+        const edges = e.edgesNearPoint(base, 103.6019, 1.6606, 120); const now = new Date().toISOString();
+        K.setState(s => ({ scenario: { ...s.scenario, disruptions: [...s.scenario.disruptions, { id: 'e2e', createdAt: now, updatedAt: now,
+          type: 'Flooding', mode: 'point', edges, status: 'closed', speedFactor: 0.5, reopened: false, label: e.edgeLabel(edges[0]), source: 'Simulated' }] } })); }""")
+    page.get_by_role("button", name="Run Simulation").first.click()
+    page.wait_for_function("window.__KER__.getResults().summary.closedSegments > 0", timeout=30000)
+    summary = page.evaluate("() => window.__KER__.getResults().summary")
+    # the test-double traffic feed also adds its live road closure, so count at least our simulated one
+    assert summary["activeDisruptions"] >= 1 and summary["disconnectedNodes"] > 0, summary
+    assert re.search(r"\d+ road disruptions?", page.inner_text("header"))
+    page.evaluate("""() => { const K = window.__KER__; const f = K.getData().facilities.find(x => x.category === 'fire');
+        K.setState(s => ({ route: { ...s.route, originMode: 'facility', originFacilityId: f.id, destPoint: [103.6105, 1.6672], objective: 'time' } })); }""")
+    page.wait_for_function("window.__KER__.getResults().route && window.__KER__.getResults().route.active && window.__KER__.getResults().route.active.status === 'ok'", timeout=30000)
+    route = page.evaluate("() => { const r = window.__KER__.getResults().route.active; return { usesClosed: r.usesClosed, km: r.lengthM / 1000 }; }")
+    assert not route["usesClosed"] and 1 < route["km"] < 30, route
+    page.wait_for_function("document.querySelector('#sec-road-simulation').innerText.includes('Arrival times')", timeout=30000)
+    page.screenshot(path=str(SHOTS / "dashboard-simulation.png"))
+    assert not errors, errors
     ctx.close()
 
 
