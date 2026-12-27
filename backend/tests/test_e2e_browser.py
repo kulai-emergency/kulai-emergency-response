@@ -1,0 +1,176 @@
+"""Browser tests of the website against the whole system running as separate processes (tests/stack.py):
+the Leaflet live traffic page and the existing dashboard connected through backend-link.js.
+
+Needs Chrome or Chromium (CHROME_PATH, /usr/bin/google-chrome, or Playwright's own browser). Skipped otherwise.
+The providers are the TEST DOUBLE: the page must say the data is not verified live traffic.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+pw = pytest.importorskip("playwright.sync_api")
+from stack import Stack  # noqa: E402
+
+CHROME = os.environ.get("CHROME_PATH") or shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+SHOTS = Path(os.environ.get("E2E_SCREENSHOTS", "/tmp/kulai-e2e-shots"))
+
+
+@pytest.fixture(scope="module")
+def stack(tmp_path_factory):
+    db = os.environ.get("TEST_DATABASE_URL")
+    if db:
+        from kulai_traffic.db import Store, md
+        s = Store(db)
+        md.drop_all(s.engine)
+        s.close()
+    else:
+        db = f"sqlite:///{tmp_path_factory.mktemp('e2e') / 'e2e.db'}"
+    st = Stack(db, scenario="congested").start()
+    try:
+        st.wait_for(lambda: st.get("/api/traffic/status")["collector"]["lastSuccessfulCollection"]["speeds"], timeout=120)
+        st.wait_for(lambda: st.get("/api/traffic/summary").get("routes"), timeout=60)
+        yield st
+    finally:
+        st.stop_all()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with pw.sync_playwright() as p:
+        kw = {"args": ["--no-sandbox"]}
+        if CHROME:
+            kw["executable_path"] = CHROME
+        try:
+            b = p.chromium.launch(**kw)
+        except Exception as e:  # noqa: BLE001
+            pytest.skip(f"no browser: {e}")
+        yield b
+        b.close()
+
+
+def open_page(browser, url, width=1400, height=900):
+    ctx = browser.new_context(viewport={"width": width, "height": height})
+    page = ctx.new_page()
+    errors, requests = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: requests.append(r.url))
+    # the map basemap comes from tile.openstreetmap.org; the test machine may be offline, so answer it locally
+    page.route("https://tile.openstreetmap.org/**", lambda route: route.fulfill(status=204, body=""))
+    page.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(status=200, body="", content_type="text/css"))
+    page.goto(url)
+    return ctx, page, errors, requests
+
+
+def test_live_traffic_page(stack, browser):
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    ctx, page, errors, requests = open_page(browser, stack.web + "/live-traffic.html")
+    page.wait_for_function("document.querySelectorAll('#roads-body tr.row').length >= 8", timeout=30000)
+    fresh = page.inner_text("#fresh-text")
+    assert fresh.startswith("Live"), fresh
+    assert "not api.tomtom.com" in page.inner_text("#banner")
+    rows = page.query_selector_all("#roads-body tr.row")
+    assert len(rows) == 8
+    levels = page.eval_on_selector_all("#roads-body .lvl", "els => els.map(e => e.className)")
+    assert any("lvl-severe" in c for c in levels)
+    # coloured lines on the map for each monitored road (white casing + colour)
+    colours = page.evaluate("() => { const out = []; window.__KLT__.map.eachLayer(l => { if (l.options && l.options.color && l.getLatLngs) out.push(l.options.color); }); return out; }")
+    assert "#DC2626" in colours
+    assert "Critical" in page.inner_text("#sev") or "Severe" in page.inner_text("#sev")
+    counts = page.inner_text("#counts")
+    assert "closures" in counts and "accidents" in counts
+    page.screenshot(path=str(SHOTS / "live-desktop-roads.png"))
+    page.click("button[data-tab=incidents]")
+    cards = page.query_selector_all("#incidents-list .card")
+    assert len(cards) == 3
+    txt = page.inner_text("#incidents-list")
+    assert "Reported by TomTom" in txt and "Road closed" in txt and "Accident" in txt
+    page.click("button[data-tab=routes]")
+    page.wait_for_selector("#route-detail .eta")
+    assert "fastest now" in page.inner_text("#route-detail")
+    page.select_option("#place", "sedenak")
+    page.click("#cat button[data-cat=police]")
+    assert "Sedenak: Police" in page.inner_text("#route-detail")
+    page.screenshot(path=str(SHOTS / "live-desktop-routes.png"))
+    # click on the map: routes to that point
+    # an empty spot on the map (no marker or line under it), inside the Kulai box
+    xy = page.evaluate("() => { const m = window.__KLT__.map; const p = m.latLngToContainerPoint([1.585, 103.52]); const r = m.getContainer().getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }")
+    page.mouse.click(xy[0], xy[1])
+    page.wait_for_function("document.querySelector('#route-detail h3') && document.querySelector('#route-detail h3').textContent.startsWith('Selected point')", timeout=15000)
+    page.click("button[data-tab=alerts]")
+    assert "Road closed on an emergency corridor" in page.inner_text("#alerts-list")
+    assert "TEST DOUBLE REPORT" in page.inner_text("#alerts-list")
+    page.click("button[data-tab=status]")
+    st = page.inner_text("#status-detail")
+    assert "NOT VERIFIED" in st and "running" in st
+    page.screenshot(path=str(SHOTS / "live-desktop-status.png"))
+    # every request for data went to the backend, none to the page's own server
+    assert not [u for u in requests if u.startswith(stack.web + "/api/")]
+    assert [u for u in requests if u.startswith(stack.api + "/api/traffic/")]
+    assert not errors, errors
+    ctx.close()
+
+
+def test_live_traffic_page_mobile(stack, browser):
+    ctx, page, errors, _ = open_page(browser, stack.web + "/live-traffic.html", 390, 844)
+    page.wait_for_function("document.querySelectorAll('#roads-body tr.row').length >= 8", timeout=30000)
+    page.screenshot(path=str(SHOTS / "live-mobile.png"), full_page=True)
+    assert not errors, errors
+    ctx.close()
+
+
+def test_existing_dashboard_uses_backend(stack, browser):
+    ctx, page, errors, requests = open_page(browser, stack.web + "/index.html")
+    page.wait_for_function("window.__KER__ && window.__KER__.getState().traffic && window.__KER__.getState().traffic.incidents.length > 0", timeout=60000)
+    t = page.evaluate("() => { const t = window.__KER__.getState().traffic; return { n: t.incidents.length, speeds: t.speeds.size, status: t.status, message: t.message }; }")
+    assert t["n"] == 3, t
+    page.wait_for_function("window.__KER__.getState().traffic.speeds.size > 0", timeout=60000)
+    em = page.evaluate("() => window.__KER__.getState().emergency.link")
+    assert em == "server"  # emergency signals go through the backend (Server-Sent Events)
+    assert not [u for u in requests if u.startswith(stack.web + "/api/")]
+    assert [u for u in requests if u.startswith(stack.api + "/api/traffic/status")]
+    assert [u for u in requests if u.startswith(stack.api + "/api/signals/stream")]
+    page.screenshot(path=str(SHOTS / "dashboard.png"))
+    assert not errors, errors
+    ctx.close()
+
+
+def test_signal_reaches_other_device(stack, browser, net):
+    ctx, page, errors, _ = open_page(browser, stack.web + "/index.html")
+    page.wait_for_function("window.__KER__ && window.__KER__.getState().emergency.link === 'server' && window.__KER__.getState().emergency.live", timeout=60000)
+    import urllib.request
+    fid = net.facilities[0]["id"]
+    body = json.dumps({"type": "medical", "lon": 103.6, "lat": 1.65, "note": "e2e", "recipients": [{"facilityId": fid}]}).encode()
+    req = urllib.request.Request(stack.api + "/api/signals", data=body, headers={"Content-Type": "application/json", "Origin": stack.web}, method="POST")
+    sig = json.load(urllib.request.urlopen(req, timeout=10))
+    page.wait_for_function(f"window.__KER__.getState().emergency.signals.some(s => s.id === '{sig['id']}')", timeout=20000)
+    ctx.close()
+
+
+def test_outdated_and_unreachable(stack, browser):
+    from kulai_traffic.db import Store, runs_t
+    from sqlalchemy import update
+    stack.stop("worker")
+    s = Store(stack.db_url)
+    hb = s.get_meta("worker_heartbeat")
+    hb["at"] = "2026-01-01T00:00:00.000Z"
+    s.set_meta("worker_heartbeat", hb)
+    ctx, page, errors, _ = open_page(browser, stack.web + "/live-traffic.html")
+    page.wait_for_function("document.querySelector('#fresh-text').textContent.startsWith('Delayed')", timeout=30000)
+    with s.engine.begin() as c:
+        c.execute(update(runs_t).values(finished_at="2026-01-01T00:00:00.000Z"))
+    page.click("#refresh")
+    page.wait_for_function("document.querySelector('#fresh-text').textContent.startsWith('Outdated')", timeout=30000)
+    assert "Data outdated" in page.inner_text("#sev")
+    page.screenshot(path=str(SHOTS / "live-outdated.png"))
+    stack.stop("api")
+    page.click("#refresh")
+    page.wait_for_function("document.querySelector('#fresh-text').textContent.includes('not reachable')", timeout=30000)
+    page.screenshot(path=str(SHOTS / "live-unreachable.png"))
+    s.close()
+    ctx.close()

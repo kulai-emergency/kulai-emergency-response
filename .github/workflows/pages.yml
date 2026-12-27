@@ -1,0 +1,49 @@
+# Publishes the website (frontend/) to GitHub Pages on every push to main that changes it.
+# config.js is written from the repository variable BACKEND_URL (Settings > Secrets and variables > Actions >
+# Variables), the public address of the Render web service. No key is involved.
+name: Publish website
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Point the website at the backend
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+        run: |
+          url="${BACKEND_URL%/}"
+          if [ -n "$url" ] && ! printf '%s' "$url" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?$'; then
+            echo "::error::BACKEND_URL must look like https://kulai-traffic-api.onrender.com (no path, no quotes)"; exit 1
+          fi
+          [ -z "$url" ] && echo "::warning::BACKEND_URL is not set: the pages will open without live traffic."
+          printf '// Written by GitHub Actions from the BACKEND_URL repository variable.\nwindow.KER_CONFIG = { backendUrl: "%s" };\n' "$url" > frontend/config.js
+          cat frontend/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: frontend
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

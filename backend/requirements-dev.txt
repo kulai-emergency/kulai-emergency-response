@@ -1,0 +1,4 @@
+# Test dependencies (GitHub Actions CI and local tests only; not installed on Render)
+pytest==9.2.0
+playwright==1.66.1
+PyYAML==6.0.3

@@ -1,0 +1,81 @@
+# Render Blueprint for the Kulai Emergency Response live traffic backend.
+# Render reads this file when you create a Blueprint from this GitHub repository (Render Dashboard > New > Blueprint).
+#
+#   kulai-traffic-worker  Background Worker: collects TomTom traffic around the clock, analyses it, sends alerts
+#   kulai-traffic-api     Web Service (FastAPI): the API the website (GitHub Pages) reads
+#
+# Secrets are marked `sync: false`: Render asks for them once, when the Blueprint is created, and keeps them in the
+# service's Environment settings. They are never written in this file or anywhere else in the repository.
+# Deploys run automatically after the GitHub Actions tests pass (autoDeployTrigger: checksPass).
+services:
+  - type: worker
+    name: kulai-traffic-worker
+    runtime: python
+    region: singapore
+    plan: 0.5c-512mb           # background workers have no free plan on Render (0.5 CPU, 512 MB, about US$7/month)
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m kulai_traffic.worker
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 60
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: TOMTOM_API_KEY      # from developer.tomtom.com (asked once; stays on the server)
+        sync: false
+      - key: DATABASE_URL        # copied from the web service, so you enter it only once
+        fromService:
+          type: web
+          name: kulai-traffic-api
+          envVarKey: DATABASE_URL
+      - key: TELEGRAM_BOT_TOKEN  # optional: leave empty for no Telegram alerts
+        sync: false
+      - key: TELEGRAM_CHAT_IDS   # optional: comma-separated chat ids
+        sync: false
+      - key: ANTHROPIC_API_KEY   # optional: leave empty for rule-based reports only
+        sync: false
+      - key: POLL_INTERVAL_SECONDS
+        value: "300"
+      - key: FLOW_POINTS_PER_CYCLE
+        value: "8"
+      - key: BUDGET_PACING       # keeps TomTom requests within the free monthly limits (see README)
+        value: "true"
+      - key: REPORT_LANGUAGE     # en or ms
+        value: "en"
+
+  - type: web
+    name: kulai-traffic-api
+    runtime: python
+    region: singapore
+    plan: 0.5c-512mb           # always on (about US$7/month). "free" sleeps after 15 minutes without visitors: see DEPLOYMENT.md
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn kulai_traffic.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: DATABASE_URL        # Supabase > Connect > Session pooler (port 5432), with your database password
+        sync: false
+      - key: ALLOWED_ORIGINS     # your GitHub Pages address, e.g. https://your-name.github.io
+        sync: false
+      - key: TOMTOM_API_KEY      # copied from the worker (used for map tiles and on-demand checks)
+        fromService:
+          type: worker
+          name: kulai-traffic-worker
+          envVarKey: TOMTOM_API_KEY
+      - key: TELEGRAM_BOT_TOKEN  # copied from the worker (alert if the worker stops)
+        fromService:
+          type: worker
+          name: kulai-traffic-worker
+          envVarKey: TELEGRAM_BOT_TOKEN
+      - key: TELEGRAM_CHAT_IDS
+        fromService:
+          type: worker
+          name: kulai-traffic-worker
+          envVarKey: TELEGRAM_CHAT_IDS
+      - key: REPORT_LANGUAGE
+        value: "en"
+      - key: DASHBOARD_REFRESH_SECONDS
+        value: "60"

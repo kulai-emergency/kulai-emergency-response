@@ -1,0 +1,55 @@
+{
+  "project": "Kulai Emergency Response",
+  "type": "traffic_source_configuration",
+  "contains_live_observations": false,
+  "study_area": {
+    "name": "Kulai and surrounding area, Johor, Malaysia",
+    "bbox_wgs84": [
+      103.3,
+      1.5,
+      103.85,
+      1.95
+    ],
+    "boundary_note": "Approximate bounding box, not district boundary"
+  },
+  "sources": [
+    {
+      "name": "TomTom traffic incidents",
+      "url": "https://api.tomtom.com/traffic/services/5/incidentDetails",
+      "params": {
+        "bbox": "103.30,1.50,103.85,1.95",
+        "timeValidityFilter": "present",
+        "key": "SERVER_SIDE_API_KEY"
+      },
+      "requires_api_key": true,
+      "format": "JSON",
+      "status": "not_authenticated_or_tested"
+    },
+    {
+      "name": "ArcGIS World Traffic",
+      "url": "https://traffic.arcgis.com/arcgis/rest/services/World/Traffic/MapServer",
+      "format": "map_service",
+      "status": "requires_eligible_account; visualization only"
+    },
+    {
+      "name": "LLM road closures",
+      "url": "https://gis02.llm.gov.my/llmsmpt/rest/services/Hosted/TMP_LLM/FeatureServer/2/query?where=1%3D1&outFields=*&f=geojson",
+      "format": "GeoJSON",
+      "status": "records_and_update_frequency_unverified"
+    },
+    {
+      "name": "Historical traffic incidents",
+      "url": "https://raw.githubusercontent.com/mfaizalzain/mygov/main/public/traffic_incidents.json",
+      "format": "JSON",
+      "source_timestamp": "2026-08-15T11:01:14Z",
+      "status": "historical_only"
+    }
+  ],
+  "implementation": {
+    "polling_interval_seconds": 300,
+    "display_timestamp": true,
+    "on_failure": "Show data unavailable or stale; never invent incident or speed records",
+    "api_key_storage": "server environment variable, never client code",
+    "routing_note": "Use traffic-aware routing or match observed speeds to road network edges; map tiles alone cannot supply routing weights."
+  }
+}

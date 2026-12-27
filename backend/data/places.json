@@ -1,0 +1,13 @@
+{
+  "note": "Reference points for the key locations named in the project brief. Each point comes from the public source listed with it and was checked against street names in the dashboard's OpenStreetMap road network (roadnetworkkulai.kml). The backend snaps each point to the nearest main road for live speeds and uses it as a destination for the emergency route checks.",
+  "checked": "2026-12-27",
+  "places": [
+    { "id": "senai", "name": "Senai", "lat": 1.6012, "lon": 103.6447, "source": "OpenStreetMap place=suburb, via mapcarta.com/Senai", "check": "Jalan Senai Utama streets around 1.609, 103.643" },
+    { "id": "kulai-town", "name": "Kulai Town", "lat": 1.6644, "lon": 103.5981, "source": "Kulai railway station, 'in the heart of Kulai town' (Wikipedia: Kulai railway station)", "check": "Jalan Kota Tinggi-Kulai around 1.666, 103.608" },
+    { "id": "bandar-putra", "name": "Bandar Putra Kulai", "lat": 1.656389, "lon": 103.631917, "source": "Wikipedia: Bandar Putra Kulai", "check": "Lebuh Putra Utama around 1.652, 103.630" },
+    { "id": "indahpura", "name": "Indahpura", "lat": 1.6187, "lon": 103.6063, "source": "Wikipedia: Indahpura", "check": "Persiaran Indahpura roads between 1.618 and 1.648" },
+    { "id": "saleng", "name": "Saleng", "lat": 1.63333, "lon": 103.63333, "source": "Wikipedia: Saleng (arc-minute precision)", "check": "Jalan Saleng streets around 1.630, 103.633" },
+    { "id": "sedenak", "name": "Sedenak", "lat": 1.713667, "lon": 103.524778, "source": "Wikipedia: Sedenak", "check": "Jalan Sedenak streets around 1.711, 103.527" },
+    { "id": "bukit-batu", "name": "Bukit Batu", "lat": 1.73383, "lon": 103.44357, "source": "penang-traveltips.com/malaysia/johor/bukit-batu (Wikipedia gives only 1.717, 103.433 at arc-minute precision)", "check": "Jalan Bukit Batu 3 to 11 streets around 1.733, 103.444" }
+  ]
+}

@@ -1,0 +1,25 @@
+# Checks the live backend from outside every 30 minutes (and on demand): service up, worker alive, traffic data
+# fresh, real TomTom data verified. A failed run makes GitHub email you. Uses only the public API: no key needed.
+# Note: GitHub pauses scheduled workflows in a repository with no activity for 60 days; re-enable it in Actions.
+name: Check live backend
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.BACKEND_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Check
+        run: python backend/scripts/check_backend.py "${{ vars.BACKEND_URL }}"

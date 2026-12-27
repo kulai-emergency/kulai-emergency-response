@@ -1,0 +1,223 @@
+[
+ {
+  "id": "F01",
+  "name": "Kelapa Sawit Police Station",
+  "folder": "BALAI POLIS",
+  "category": "police",
+  "category_rule": "folder BALAI POLIS",
+  "lon": 103.5298304,
+  "lat": 1.6700017,
+  "raw_coordinates": "103.5298304,1.6700017,0",
+  "snap": {
+   "distance_m": 7.7,
+   "edge": 20029,
+   "osm_way": "way/750982011",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F02",
+  "name": "Kulai District Police Headquarters",
+  "folder": "BALAI POLIS",
+  "category": "police",
+  "category_rule": "folder BALAI POLIS",
+  "lon": 103.6071483,
+  "lat": 1.6446948,
+  "raw_coordinates": "103.6071483,1.6446948,0",
+  "snap": {
+   "distance_m": 25.5,
+   "edge": 11057,
+   "osm_way": "way/577139552",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F03",
+  "name": "Senai Police Station",
+  "folder": "BALAI POLIS",
+  "category": "police",
+  "category_rule": "folder BALAI POLIS",
+  "lon": 103.6453257,
+  "lat": 1.5975075,
+  "raw_coordinates": "103.6453257,1.5975075,0",
+  "snap": {
+   "distance_m": 2.8,
+   "edge": 15618,
+   "osm_way": "way/600008015",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F04",
+  "name": "Air Bemban Police Station",
+  "folder": "BALAI POLIS",
+  "category": "police",
+  "category_rule": "folder BALAI POLIS",
+  "lon": 103.4874697,
+  "lat": 1.6985328,
+  "raw_coordinates": "103.4874697,1.6985328,0",
+  "snap": {
+   "distance_m": 0.2,
+   "edge": 18803,
+   "osm_way": "way/712658335",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F05",
+  "name": "Temenggong Seri Maharaja Tun Ibrahim Hospital, Kulai",
+  "folder": "HOSPITAL/KLINIK",
+  "category": "hospital",
+  "category_rule": "folder HOSPITAL/KLINIK; 'Hospital' in name -> hospital, otherwise clinic",
+  "lon": 103.622432,
+  "lat": 1.6395645,
+  "raw_coordinates": "103.622432,1.6395645,0",
+  "snap": {
+   "distance_m": 30.0,
+   "edge": 26621,
+   "osm_way": "way/877879202",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F06",
+  "name": "Kulai Besar Health Clinic",
+  "folder": "HOSPITAL/KLINIK",
+  "category": "clinic",
+  "category_rule": "folder HOSPITAL/KLINIK; 'Hospital' in name -> hospital, otherwise clinic",
+  "lon": 103.6214932,
+  "lat": 1.641517,
+  "raw_coordinates": "103.6214932,1.641517,0",
+  "snap": {
+   "distance_m": 0.5,
+   "edge": 4191,
+   "osm_way": "way/259681618",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F07",
+  "name": "Senai Health Clinic",
+  "folder": "HOSPITAL/KLINIK",
+  "category": "clinic",
+  "category_rule": "folder HOSPITAL/KLINIK; 'Hospital' in name -> hospital, otherwise clinic",
+  "lon": 103.6447245,
+  "lat": 1.5993578,
+  "raw_coordinates": "103.6447245,1.5993578,0",
+  "snap": {
+   "distance_m": 17.9,
+   "edge": 15456,
+   "osm_way": "way/599989801",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F08",
+  "name": "Klinik Kesihatan Kelapa Sawit",
+  "folder": "HOSPITAL/KLINIK",
+  "category": "clinic",
+  "category_rule": "folder HOSPITAL/KLINIK; 'Hospital' in name -> hospital, otherwise clinic",
+  "lon": 103.5329148,
+  "lat": 1.6686331,
+  "raw_coordinates": "103.5329148,1.6686331,0",
+  "snap": {
+   "distance_m": 7.2,
+   "edge": 7938,
+   "osm_way": "way/294647327",
+   "road_name": "Jalan Kelapa Sawit",
+   "highway": "residential"
+  }
+ },
+ {
+  "id": "F09",
+  "name": "Kulai Health Clinic",
+  "folder": "HOSPITAL/KLINIK",
+  "category": "clinic",
+  "category_rule": "folder HOSPITAL/KLINIK; 'Hospital' in name -> hospital, otherwise clinic",
+  "lon": 103.6067806,
+  "lat": 1.6556913,
+  "raw_coordinates": "103.6067806,1.6556913,0",
+  "snap": {
+   "distance_m": 0.4,
+   "edge": 7222,
+   "osm_way": "way/289687864",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F10",
+  "name": "Bandar Baru Kulai Fire and Rescue Station",
+  "folder": "BALAI BOMBA",
+  "category": "fire",
+  "category_rule": "folder BALAI BOMBA",
+  "lon": 103.626629,
+  "lat": 1.657752,
+  "raw_coordinates": "103.626629,1.657752,0",
+  "snap": {
+   "distance_m": 2.4,
+   "edge": 31483,
+   "osm_way": "way/1349897574",
+   "road_name": null,
+   "highway": "service"
+  }
+ },
+ {
+  "id": "F11",
+  "name": "Kulai Fire and Rescue Station",
+  "folder": "BALAI BOMBA",
+  "category": "fire",
+  "category_rule": "folder BALAI BOMBA",
+  "lon": 103.6058325,
+  "lat": 1.6584082,
+  "raw_coordinates": "103.6058325,1.6584082,0",
+  "snap": {
+   "distance_m": 17.5,
+   "edge": 7033,
+   "osm_way": "way/289687779",
+   "road_name": "Jalan Pejabat Kerajaan",
+   "highway": "unclassified"
+  }
+ },
+ {
+  "id": "F12",
+  "name": "Kulai Besar Volunteer Fire Brigade",
+  "folder": "BALAI BOMBA",
+  "category": "fire",
+  "category_rule": "folder BALAI BOMBA",
+  "lon": 103.6112796,
+  "lat": 1.6530248,
+  "raw_coordinates": "103.6112796,1.6530248,0",
+  "snap": {
+   "distance_m": 15.7,
+   "edge": 25169,
+   "osm_way": "way/808499207",
+   "road_name": null,
+   "highway": "residential"
+  }
+ },
+ {
+  "id": "F13",
+  "name": "APM Kulai \u2022 Pejabat Daerah Pertahanan Awam Kulai",
+  "folder": "JPAM",
+  "category": "apm",
+  "category_rule": "folder JPAM",
+  "lon": 103.623378,
+  "lat": 1.6853862,
+  "raw_coordinates": "103.623378,1.6853862,0",
+  "snap": {
+   "distance_m": 26.5,
+   "edge": 18375,
+   "osm_way": "way/686231799",
+   "road_name": null,
+   "highway": "residential"
+  }
+ }
+]

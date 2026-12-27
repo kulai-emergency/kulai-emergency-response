@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kulai live traffic · Kulai Emergency Response</title>
+<meta name="description" content="Live traffic monitor for Kulai District, Johor: TomTom speeds and incidents collected around the clock, with emergency route checks." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+<link rel="stylesheet" href="live-traffic.css" />
+<script src="config.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="back" href="index.html">Dashboard</a>
+  <h1>Kulai live traffic</h1>
+  <div id="fresh" class="fresh fresh-wait" role="status" aria-live="polite"><span class="dot"></span><span id="fresh-text">Connecting to the traffic server…</span></div>
+  <div class="bar-right">
+    <span id="updated" class="muted"></span>
+    <button id="refresh" type="button" class="btn">Refresh now</button>
+  </div>
+</header>
+<div id="banner" class="banner" hidden></div>
+<main class="layout">
+  <section class="map-wrap" aria-label="Traffic map">
+    <div id="map"></div>
+    <details class="legend" id="legend" open>
+      <summary class="legend-title">Speed now vs free-flow (TomTom)</summary>
+      <div class="lg"><i class="sw sw-free"></i>Free flow, 80 % or more</div>
+      <div class="lg"><i class="sw sw-moderate"></i>Moderate, 60 to 80 %</div>
+      <div class="lg"><i class="sw sw-heavy"></i>Heavy, 40 to 60 %</div>
+      <div class="lg"><i class="sw sw-severe"></i>Severe, under 40 %</div>
+      <div class="lg"><i class="sw sw-closed"></i>Closed</div>
+      <div class="lg"><i class="sw sw-unknown"></i>Low TomTom confidence</div>
+    </details>
+  </section>
+  <aside class="panel" aria-label="Traffic information">
+    <div class="summary" id="summary">
+      <div class="sev sev-unknown" id="sev">No data yet</div>
+      <div class="counts" id="counts"></div>
+      <div class="data-times muted" id="data-times"></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="roads">Roads</button>
+      <button role="tab" aria-selected="false" data-tab="incidents">Incidents</button>
+      <button role="tab" aria-selected="false" data-tab="routes">Routes</button>
+      <button role="tab" aria-selected="false" data-tab="alerts">Alerts</button>
+      <button role="tab" aria-selected="false" data-tab="status">Status</button>
+    </nav>
+    <div class="tab-body">
+      <section data-panel="roads">
+        <p class="hint">Live speeds are read by the server at these monitoring points only. Other roads on the map have no live reading.</p>
+        <table class="roads">
+          <thead><tr><th>Road</th><th class="num">Now</th><th class="num">Free-flow</th><th>Level</th></tr></thead>
+          <tbody id="roads-body"><tr><td colspan="4" class="muted">Waiting for data…</td></tr></tbody>
+        </table>
+      </section>
+      <section data-panel="incidents" hidden>
+        <p class="hint">As reported by TomTom for the Kulai area. A report is not a confirmation by the authorities, and an empty list does not prove there is no incident.</p>
+        <div id="incidents-list"></div>
+      </section>
+      <section data-panel="routes" hidden>
+        <p class="hint">Fastest car route from the nearest facility under current conditions (TomTom speeds where measured, TomTom-reported closures), compared with normal. Modelled times, not verified emergency-vehicle times.</p>
+        <label class="field">Place
+          <select id="place"></select>
+        </label>
+        <div class="seg" id="cat" role="group" aria-label="Facility type">
+          <button type="button" data-cat="fire" aria-pressed="true">Fire and rescue</button>
+          <button type="button" data-cat="health" aria-pressed="false">Hospital or clinic</button>
+          <button type="button" data-cat="police" aria-pressed="false">Police</button>
+        </div>
+        <div id="route-detail"></div>
+        <p class="hint">Click anywhere on the map to check routes to that point.</p>
+      </section>
+      <section data-panel="alerts" hidden>
+        <div id="alerts-list"></div>
+      </section>
+      <section data-panel="status" hidden>
+        <div id="status-detail"></div>
+      </section>
+    </div>
+  </aside>
+</main>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="live-traffic.js"></script>
+</body>
+</html>

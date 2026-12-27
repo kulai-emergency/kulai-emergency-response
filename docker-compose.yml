@@ -1,0 +1,37 @@
+# Local run of the whole backend on your own computer (PostgreSQL + API + worker), with your key in .env.
+#   cp .env.example .env    (fill in TOMTOM_API_KEY)
+#   docker compose up --build
+#   then open frontend/ with:  python -m http.server 8080 --directory frontend   (set backendUrl in config.js to http://localhost:8000)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: kulai
+      POSTGRES_PASSWORD: kulai
+      POSTGRES_DB: kulai
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kulai"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kulai:kulai@db:5432/kulai
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+  worker:
+    build: ./backend
+    command: python -m kulai_traffic.worker
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://kulai:kulai@db:5432/kulai
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+volumes:
+  pgdata:

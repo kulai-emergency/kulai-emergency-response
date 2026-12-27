@@ -1,0 +1,360 @@
+{
+ "generated_from": {
+  "roads": {
+   "file": "roadnetworkkulai.kml",
+   "bytes": 7948575,
+   "kml_document_name": "overpass-turbo.eu export",
+   "osm_timestamp": "2026-11-17T07:12:23Z",
+   "placemarks": 17270,
+   "geometry_types": {
+    "Polygon": 10,
+    "LineString": 17260
+   },
+   "distinct_tag_keys": 120,
+   "coordinate_reference": "KML 2.2 => WGS 84 geographic (EPSG:4326), lon,lat order",
+   "bbox_lonlat": [
+    103.283049,
+    1.509356,
+    103.804981,
+    1.814435
+   ]
+  },
+  "facilities": {
+   "file": "EMERGENCY SERVICE.kml",
+   "placemarks": 13,
+   "folders": {
+    "BALAI POLIS": 4,
+    "HOSPITAL/KLINIK": 5,
+    "BALAI BOMBA": 3,
+    "JPAM": 1
+   },
+   "categories": {
+    "police": 4,
+    "hospital": 1,
+    "clinic": 4,
+    "fire": 3,
+    "apm": 1
+   }
+  },
+  "population": {
+   "file": "population_kulai_overall.csv",
+   "header": [
+    "\ufeffstate",
+    "district",
+    "date",
+    "population"
+   ],
+   "records": 1,
+   "blank_rows_ignored": 6
+  }
+ },
+ "rules": {
+  "core_classes": [
+   "motorway",
+   "motorway_link",
+   "trunk",
+   "trunk_link",
+   "primary",
+   "primary_link",
+   "secondary",
+   "secondary_link",
+   "tertiary",
+   "tertiary_link",
+   "unclassified",
+   "residential",
+   "living_street",
+   "service",
+   "road"
+  ],
+  "track": "highway=track is kept in the graph but disabled by default (toggle 'Include tracks'); enabled by default only if motor_vehicle/motorcar/vehicle is yes/designated/permissive.",
+  "non_motor": "footway/path/steps/cycleway/pedestrian/corridor/elevator are excluded unless motor_vehicle/motorcar is yes/designated/permissive.",
+  "excluded_always": [
+   "abandoned",
+   "construction",
+   "proposed",
+   "raceway",
+   "rest_area",
+   "services",
+   "polygon area features"
+  ],
+  "access": "access=no (or motor_vehicle=no / motorcar=no / access=bus) excludes a way unless a more specific motor_vehicle/motorcar tag permits it. access=private/customers/... marks the way 'restricted': kept in the graph, disabled by default (toggle 'Allow private-access roads').",
+  "oneway": "oneway=yes/1/true -> forward only; oneway=-1/reverse -> reverse only; implied oneway for motorway, motorway_link and junction=roundabout/circular unless oneway=no.",
+  "topology": "Ways are split only at vertices shared by >=2 routable ways (identical OSM node coordinates) and at way endpoints. Geometric crossings without a shared vertex are never connected. A shared vertex that is interior to a bridge/tunnel way and joins a way on a different layer is NOT connected (treated as grade-separated) and reported.",
+  "projection": "Edge lengths: geodesic coordinates projected to WGS 84 / UTM zone 48N (EPSG:32648), Krueger series; haversine lengths computed as a cross-check."
+ },
+ "classification": {
+  "by_status": {
+   "excluded": 1316,
+   "core": 14395,
+   "private": 603,
+   "track": 956
+  },
+  "by_reason": {
+   "motor road": 14328,
+   "highway=track (no explicit motor permission)": 956,
+   "access=private": 603,
+   "non-motor class highway=path": 595,
+   "non-motor class highway=footway": 529,
+   "highway=construction": 74,
+   "non-motor class highway=steps": 71,
+   "highway=path with motor_vehicle=yes": 60,
+   "motor_vehicle/motorcar=no": 19,
+   "polygon area feature": 10,
+   "access=no": 7,
+   "highway=cycleway with motor_vehicle=yes": 5,
+   "non-motor class highway=corridor": 4,
+   "track with access=no": 3,
+   "non-motor class highway=pedestrian": 2,
+   "highway=path with motor_vehicle=designated": 1,
+   "highway=raceway": 1,
+   "track with motor permission": 1,
+   "access=bus": 1
+  }
+ },
+ "graph": {
+  "nodes": 24876,
+  "edges": 33664,
+  "total_length_km": 3424.56,
+  "length_km_by_class": {
+   "residential": 871.7,
+   "service": 851.88,
+   "track": 571.97,
+   "unclassified": 448.73,
+   "secondary": 166.93,
+   "motorway": 114.92,
+   "tertiary": 108.9,
+   "trunk": 108.1,
+   "primary": 98.88,
+   "motorway_link": 31.72,
+   "path": 29.69,
+   "trunk_link": 13.55,
+   "secondary_link": 2.6,
+   "cycleway": 1.81,
+   "primary_link": 1.44,
+   "tertiary_link": 1.17,
+   "living_street": 0.57
+  },
+  "edges_by_class": {
+   "residential": 13209,
+   "service": 11244,
+   "unclassified": 3499,
+   "track": 1609,
+   "tertiary": 1255,
+   "secondary": 906,
+   "trunk": 738,
+   "primary": 463,
+   "motorway": 216,
+   "trunk_link": 139,
+   "path": 122,
+   "motorway_link": 119,
+   "secondary_link": 61,
+   "tertiary_link": 34,
+   "primary_link": 27,
+   "cycleway": 20,
+   "living_street": 3
+  },
+  "oneway_edges": 4839,
+  "bridge_edges": 234,
+  "tunnel_edges": 38,
+  "restricted_private_edges": 1421,
+  "track_edges": 1606,
+  "share_of_length_with_osm_maxspeed": 0.0549,
+  "vertices_before_simplification": 132112,
+  "vertices_after_simplification": 122604,
+  "haversine_vs_utm_length_relative_difference": {
+   "mean": 0.002318392619172542,
+   "min": -0.0010964789172461437,
+   "max": 0.005743281738682651
+  }
+ },
+ "connectivity": {
+  "default (core only)": {
+   "nodes": 22728,
+   "directed_arcs": 56034,
+   "weak_components": 43,
+   "largest_weak_component_nodes": 22458,
+   "strong_components": 290,
+   "largest_strong_component_nodes": 21873,
+   "nodes_outside_largest_strong_component": 855
+  },
+  "core + private": {
+   "nodes": 23664,
+   "directed_arcs": 58822,
+   "weak_components": 36,
+   "largest_weak_component_nodes": 23431,
+   "strong_components": 271,
+   "largest_strong_component_nodes": 22858,
+   "nodes_outside_largest_strong_component": 806
+  },
+  "core + private + tracks": {
+   "nodes": 24876,
+   "directed_arcs": 61997,
+   "weak_components": 29,
+   "largest_weak_component_nodes": 24677,
+   "strong_components": 254,
+   "largest_strong_component_nodes": 24073,
+   "nodes_outside_largest_strong_component": 803
+  }
+ },
+ "issues": {
+  "invalid_geometry": [],
+  "duplicate_geometry_pairs": [],
+  "grade_separated_shared_vertices_not_connected": [
+   {
+    "lon": 103.4303678,
+    "lat": 1.6707287,
+    "ways": [
+     "way/755296612",
+     "way/794633021"
+    ]
+   }
+  ],
+  "dangling_endpoints": 3818,
+  "possible_undershoots_within_3m_not_connected": [
+   {
+    "lon": 103.5924672,
+    "lat": 1.5651553,
+    "gap_m": 2.75
+   },
+   {
+    "lon": 103.6355148,
+    "lat": 1.5593093,
+    "gap_m": 0.97
+   },
+   {
+    "lon": 103.6271229,
+    "lat": 1.6361859,
+    "gap_m": 2.73
+   },
+   {
+    "lon": 103.476291,
+    "lat": 1.7074974,
+    "gap_m": 2.45
+   },
+   {
+    "lon": 103.6161414,
+    "lat": 1.5650614,
+    "gap_m": 2.25
+   }
+  ]
+ },
+ "facility_snapping": [
+  {
+   "id": "F01",
+   "name": "Kelapa Sawit Police Station",
+   "distance_m": 7.7,
+   "edge": 20029,
+   "osm_way": "way/750982011",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F02",
+   "name": "Kulai District Police Headquarters",
+   "distance_m": 25.5,
+   "edge": 11057,
+   "osm_way": "way/577139552",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F03",
+   "name": "Senai Police Station",
+   "distance_m": 2.8,
+   "edge": 15618,
+   "osm_way": "way/600008015",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F04",
+   "name": "Air Bemban Police Station",
+   "distance_m": 0.2,
+   "edge": 18803,
+   "osm_way": "way/712658335",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F05",
+   "name": "Temenggong Seri Maharaja Tun Ibrahim Hospital, Kulai",
+   "distance_m": 30.0,
+   "edge": 26621,
+   "osm_way": "way/877879202",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F06",
+   "name": "Kulai Besar Health Clinic",
+   "distance_m": 0.5,
+   "edge": 4191,
+   "osm_way": "way/259681618",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F07",
+   "name": "Senai Health Clinic",
+   "distance_m": 17.9,
+   "edge": 15456,
+   "osm_way": "way/599989801",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F08",
+   "name": "Klinik Kesihatan Kelapa Sawit",
+   "distance_m": 7.2,
+   "edge": 7938,
+   "osm_way": "way/294647327",
+   "road_name": "Jalan Kelapa Sawit",
+   "highway": "residential"
+  },
+  {
+   "id": "F09",
+   "name": "Kulai Health Clinic",
+   "distance_m": 0.4,
+   "edge": 7222,
+   "osm_way": "way/289687864",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F10",
+   "name": "Bandar Baru Kulai Fire and Rescue Station",
+   "distance_m": 2.4,
+   "edge": 31483,
+   "osm_way": "way/1349897574",
+   "road_name": null,
+   "highway": "service"
+  },
+  {
+   "id": "F11",
+   "name": "Kulai Fire and Rescue Station",
+   "distance_m": 17.5,
+   "edge": 7033,
+   "osm_way": "way/289687779",
+   "road_name": "Jalan Pejabat Kerajaan",
+   "highway": "unclassified"
+  },
+  {
+   "id": "F12",
+   "name": "Kulai Besar Volunteer Fire Brigade",
+   "distance_m": 15.7,
+   "edge": 25169,
+   "osm_way": "way/808499207",
+   "road_name": null,
+   "highway": "residential"
+  },
+  {
+   "id": "F13",
+   "name": "APM Kulai \u2022 Pejabat Daerah Pertahanan Awam Kulai",
+   "distance_m": 26.5,
+   "edge": 18375,
+   "osm_way": "way/686231799",
+   "road_name": null,
+   "highway": "residential"
+  }
+ ]
+}

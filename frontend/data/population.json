@@ -1,0 +1,25 @@
+{
+ "header": [
+  "\ufeffstate",
+  "district",
+  "date",
+  "population"
+ ],
+ "records": [
+  {
+   "\ufeffstate": "Johor",
+   "district": "Kulai",
+   "date": "1/1/2026",
+   "population": "354.2"
+  }
+ ],
+ "blank_rows_ignored": 6,
+ "value_raw": "354.2",
+ "date_raw": "1/1/2026",
+ "unit_in_file": null,
+ "unit_verified": "thousand persons ('000)",
+ "unit_evidence": "CSV schema (state, district, date, population) matches the DOSM/OpenDOSM 'population_district' dataset, whose data dictionary defines population as Population ('000), thousands of people; coverage 2020-2026; last updated 07 Oct 2026. The CSV itself does not state a unit; confirm the file was exported from that dataset (filters sex=both, age=overall, ethnicity=overall).",
+ "source_url": "https://open.dosm.gov.my/data-catalogue/population_district",
+ "source": "Department of Statistics Malaysia (DOSM) via OpenDOSM, CC BY 4.0",
+ "spatial_resolution": "district total only (no sub-district geometry)"
+}
