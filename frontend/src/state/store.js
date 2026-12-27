@@ -4,14 +4,15 @@ import { DEFAULT_LAYERS } from "../map/styles.js";
 import { DEFAULT_SETTINGS } from "../network/graph.js";
 import { migrateScenario, newId, newScenario, nowIso } from "./scenario.js";
 
+// Dark blue is the default look; the sun/moon button switches to light and the choice is remembered.
 function savedTheme() {
   try {
-    if (localStorage.getItem("ker.theme") === "dark") {
-      return "dark";
+    if (localStorage.getItem("ker.theme") === "light") {
+      return "light";
     }
-    return "light";
+    return "dark";
   } catch {
-    return "light";
+    return "dark";
   }
 }
 

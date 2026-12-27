@@ -719,51 +719,52 @@ body, .card, .nav, .group, .ws-left, .ws-right, .glass, .btn, .input, .select, .
 }
 @media (prefers-reduced-motion: reduce) { .is-slide, .is-slide.on { transition: none; transform: none; } }
 
-/* ================================================================ SIMPLE THEME (Update 17)
-   Plain and friendly: light by default (dark on request), white cards, one blue for actions and links,
+/* ================================================================ SIMPLE THEME (Update 17, dark blue default since the source rebuild)
+   Plain and friendly: dark blue by default (light on request), white cards, one blue for actions and links,
    red only for emergencies and alerts, Inter throughout, sentence case, no decorative motion. */
 :root {
-  --bg: #0F1720;
-  --bg2: #131D29;
-  --card: #17212C;
-  --card-2: #1B2632;
-  --red: #EF5350;
+  /* dark blue (default): deep navy surfaces, one signal blue for actions, red only for emergencies */
+  --bg: #071326;
+  --bg2: #0A1A31;
+  --card: #0E1F38;
+  --card-2: #112442;
+  --red: #F05252;
   --red-2: #FF6B6B;
   --orange: #F59E0B;
   --pink: #F06292;
-  --cyan: #60A5FA;
-  --accent: #60A5FA;
-  --text: #E8EDF3;
-  --text-2: #A7B3C2;
-  --text-3: #8A97A8;
-  --border: #283546;
-  --border-soft: #222E3C;
+  --cyan: #38BDF8;
+  --accent: #4BA3FF;
+  --text: #EAF1FB;
+  --text-2: #A3B5CE;
+  --text-3: #8196B3;
+  --border: #1F3557;
+  --border-soft: #182C4A;
   --amber: #F59E0B;
   --nav-h: 100px;
   --r-lg: 12px;
   --r-md: 10px;
   --r-sm: 8px;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px -12px rgba(0, 0, 0, 0.6);
+  --shadow: 0 1px 2px rgba(0, 4, 12, 0.4), 0 10px 24px -14px rgba(0, 4, 12, 0.8);
   --font-display: var(--font);
   --font-label: var(--font);
-  --bg-rgb: 15 23 32;
-  --card-rgb: 23 33 44;
-  --card2-rgb: 27 38 50;
-  --panel-rgb: 23 33 44;
-  --well-rgb: 18 27 38;
-  --border-rgb: 40 53 70;
-  --well: #121B26;
-  --hover-bg: #1F2B39;
-  --toggle-bg: #2C3A4C;
-  --toggle-knob: #E8EDF3;
-  --border-strong: #3A4A5E;
-  --red-text: #FF9A9A;
+  --bg-rgb: 7 19 38;
+  --card-rgb: 14 31 56;
+  --card2-rgb: 17 36 66;
+  --panel-rgb: 14 31 56;
+  --well-rgb: 10 25 46;
+  --border-rgb: 31 53 87;
+  --well: #0A192E;
+  --hover-bg: #15294A;
+  --toggle-bg: #24406A;
+  --toggle-knob: #EAF1FB;
+  --border-strong: #2E4D78;
+  --red-text: #FF9B9B;
   --amber-text: #FCD34D;
-  --cyan-text: #93C5FD;
+  --cyan-text: #9CD3FF;
   --green-text: #86EFAC;
   --orange-text: #FDBA74;
-  --accent-tint: rgba(96, 165, 250, 0.14);
-  --red-tint: rgba(239, 83, 80, 0.14);
+  --accent-tint: rgba(75, 163, 255, 0.16);
+  --red-tint: rgba(240, 82, 82, 0.16);
 }
 :root[data-theme="light"] {
   --bg: #F4F6F9;
@@ -868,8 +869,8 @@ a { color: var(--accent); }
 .btn:hover:not(:disabled) { border-color: var(--border-strong); background: var(--hover-bg); }
 .btn.primary, :root[data-theme="light"] .btn.primary { color: #FFFFFF; background: var(--accent); border-color: var(--accent); box-shadow: none; }
 .btn.primary:hover:not(:disabled), :root[data-theme="light"] .btn.primary:hover:not(:disabled) { background: #1557B8; border-color: #1557B8; }
-:root:not([data-theme="light"]) .btn.primary { color: #0B1220; }
-:root:not([data-theme="light"]) .btn.primary:hover:not(:disabled) { background: #93C5FD; border-color: #93C5FD; }
+:root:not([data-theme="light"]) .btn.primary { color: #051022; }
+:root:not([data-theme="light"]) .btn.primary:hover:not(:disabled) { background: #7DBDFF; border-color: #7DBDFF; }
 .btn.cyan { color: var(--accent); background: var(--accent-tint); border-color: transparent; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
 .btn.ghost:hover:not(:disabled) { background: var(--hover-bg); color: var(--text); }
@@ -1041,7 +1042,7 @@ a { color: var(--accent); }
 /* simple theme: fixes over older light-mode rules */
 :root[data-theme="light"] .top-nav .tab[aria-current="true"] { color: var(--accent); }
 .basemap-switch button.on { background: var(--accent); color: #FFFFFF; }
-:root:not([data-theme="light"]) .basemap-switch button.on { color: #0B1220; }
+:root:not([data-theme="light"]) .basemap-switch button.on { color: #051022; }
 .basemap-switch button:hover { background: var(--hover-bg); }
 .nearest-block .btn.primary, .report-card .send-signal { background: var(--red); border-color: var(--red); color: #FFFFFF; }
 .nearest-block .btn.primary:hover:not(:disabled) { background: var(--red-2); border-color: var(--red-2); }

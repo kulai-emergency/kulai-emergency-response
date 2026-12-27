@@ -1,7 +1,8 @@
 # Kulai Emergency Response GIS: website source
 
 The dashboard as editable source code: React 19 + Vite 7, plain JavaScript (no TypeScript), one CSS file.
-It looks and behaves exactly like the dashboard that was online before (details under "How this source was made").
+Dark blue by default (the sun/moon button switches to light and the choice is remembered); otherwise it looks and
+behaves exactly like the dashboard that was online before (details under "How this source was made").
 
 ## Run it on your computer
 
@@ -30,7 +31,8 @@ public/                    copied as-is into the build
   live-traffic.html/.css/.js, vendor/leaflet/   the separate Leaflet live traffic page
 src/
   main.jsx                 starts the app; window.__KER__ is the test hook used by the browser tests
-  styles/app.css           all styles; colour tokens at the top (:root dark, :root[data-theme="light"] light)
+  styles/app.css           all styles; the colours are tokens in the "SIMPLE THEME" block (:root = dark blue,
+                           :root[data-theme="light"] = light)
   app/                     App.jsx (top bar, section list, splitter, toasts), sections.js (section names)
   intro/Intro.jsx          the five animated intro slides
   overview/                Overview section: key figures, main tasks, study area, facilities, closure
@@ -58,7 +60,9 @@ src/
 
 | To change | Edit |
 |---|---|
-| Colours, fonts, spacing | `src/styles/app.css` (tokens at the top) |
+| Colours, fonts, spacing | `src/styles/app.css` (tokens in the "SIMPLE THEME" block) |
+| Dark or light as the default | `savedTheme()` in `src/state/store.js` |
+| Map colours (Offline Map) | `offline` in `STYLES`, `src/map/styles.js` |
 | Facility colours and names per category | `CATEGORIES` in `src/map/styles.js` |
 | Basemaps | `BASEMAPS`, `BASEMAP_CHOICES` in `src/map/styles.js`, tile addresses in `src/map/tiles.js` |
 | Section titles and short descriptions | `src/app/sections.js` |
