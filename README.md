@@ -65,6 +65,9 @@ website open.
 
 ## The website
 
+Panduan ringkas dalam Bahasa Melayu: [PANDUAN-DEPLOY.md](PANDUAN-DEPLOY.md).
+
+
 - `frontend/`: the dashboard as editable source (React + Vite), rebuilt from the previous built page with the same
   design and functions. GitHub Actions builds it (`npm run build`) and publishes `frontend/dist/`. `config.js` and
   `backend-link.js` send its `/api/...` requests to the Render backend; in cloud mode its Live traffic card reads the
